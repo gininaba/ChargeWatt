@@ -144,3 +144,4 @@ app/src/main/java/com/aipos/chargewatt/
 ## License
 
 Copyright © 2026 gininaba. See repository settings for licensing details.
+

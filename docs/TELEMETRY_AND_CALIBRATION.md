@@ -108,3 +108,4 @@ timestamp_epoch_ms,elapsed_sec,watts,voltage_v,current_ma,temp_c,battery_pct
 1765359000000,0,41.82,4.310,4851.0,33.4,54
 1765359003000,3,42.45,4.320,4913.0,33.6,54
 ```
+

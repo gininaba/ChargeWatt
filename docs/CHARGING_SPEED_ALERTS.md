@@ -50,3 +50,4 @@ When `ChargingAlertEvaluator.evaluate(...)` returns an alert:
 ### Android 13+ Runtime Permission
 
 Enabling **Enable Speed Alerts** in **Settings** or tapping **Record Session** on Android 13+ (API 33+) prompts for `Manifest.permission.POST_NOTIFICATIONS` if not yet granted. If denied, in-app banners and Room session recording continue functioning without crashing.
+

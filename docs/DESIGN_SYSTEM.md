@@ -61,3 +61,4 @@ The gauge maps a normalized `280 × 205` instrument coordinate space cleanly to 
 - **Material Symbols**: 20 single-purpose 24dp `VectorDrawable` XMLs in `res/drawable/` (no `material-icons-extended` dependency bloat).
 - **Launcher Icon**: Built directly from [Logo.jpg](../logo%20and%20samples/Logo.jpg) inside the 66dp adaptive safe circle (`res/drawable-nodpi/ic_launcher_foreground.webp`, `ic_launcher_monochrome.webp`, pure white `ic_launcher_background.xml`) plus fallback `mipmap-*` density WebPs.
 - **Containment**: Settings and Health diagnostic tables align rows on a single surface separated by hairline dividers rather than wrapping each row in an outlined card. All interactive controls enforce `>= 48dp` touch targets and accessible labels.
+

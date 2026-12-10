@@ -152,3 +152,4 @@ Android 14+ (API 34–37) requires an explicit foreground service type. `Chargin
 
 - `AppProvidesModule` (`object`): provides singleton `CoroutineScope`, Android `BatteryManager`, `DataStore<Preferences>`, `ChargeWattDatabase`, and `ChargingSessionDao`.
 - `AppBindsModule` (`abstract class`): uses `@Binds` (zero extra wrapper allocations) to bind `BatteryTelemetrySource`, `PreferencesRepository`, `MeterRepository`, `SessionRepository`, and `SpeedAlertNotifier`.
+

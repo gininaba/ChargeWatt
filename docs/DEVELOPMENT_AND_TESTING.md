@@ -62,3 +62,4 @@ Before merging any Kotlin or Compose change, verify all items below:
 - **Lazy lists**: supply stable `key` and `contentType` on every `LazyColumn` item.
 - **Room migrations**: export schemas (`app/schemas/`) and write explicit `Migration` objects for any database version bump; never use `fallbackToDestructiveMigration()`.
 - **No unsafe `!!` or `GlobalScope`**: use smart casts, `requireNotNull`, `viewModelScope`, or injected `CoroutineScope`.
+
