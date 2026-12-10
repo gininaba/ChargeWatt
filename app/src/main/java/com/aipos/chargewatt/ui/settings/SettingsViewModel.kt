@@ -34,10 +34,14 @@ sealed interface SettingsEvent {
     data class SetCurrentUnitMode(val mode: CurrentUnitMode) : SettingsEvent
     data class SetInvertPolarity(val enabled: Boolean) : SettingsEvent
     data class SetAutoStopOnUnplug(val enabled: Boolean) : SettingsEvent
+    data class SetAutoStartOnPlugIn(val enabled: Boolean) : SettingsEvent
+    data class SetDiscardShortSessions(val enabled: Boolean) : SettingsEvent
     data class SetSpeedAlertsEnabled(val enabled: Boolean) : SettingsEvent
     data class SetSlowChargeThreshold(val watts: Int) : SettingsEvent
     data class SetTargetSpeedThreshold(val watts: Int?) : SettingsEvent
     data class SetSpeedDropAlertEnabled(val enabled: Boolean) : SettingsEvent
+    data class SetChargeLimitTargetPct(val percent: Int?) : SettingsEvent
+    data class SetHighTempAlertEnabled(val enabled: Boolean) : SettingsEvent
     data object OpenCapacityDialog : SettingsEvent
     data object DismissCapacityDialog : SettingsEvent
     data class SaveDesignCapacity(val capacityMah: Int?) : SettingsEvent
@@ -91,6 +95,12 @@ class SettingsViewModel @Inject constructor(
             is SettingsEvent.SetAutoStopOnUnplug -> launchUpdate {
                 preferencesRepository.setAutoStopOnUnplug(event.enabled)
             }
+            is SettingsEvent.SetAutoStartOnPlugIn -> launchUpdate {
+                preferencesRepository.setAutoStartOnPlugIn(event.enabled)
+            }
+            is SettingsEvent.SetDiscardShortSessions -> launchUpdate {
+                preferencesRepository.setDiscardShortSessions(event.enabled)
+            }
             is SettingsEvent.SetSpeedAlertsEnabled -> launchUpdate {
                 preferencesRepository.setSpeedAlertsEnabled(event.enabled)
             }
@@ -102,6 +112,12 @@ class SettingsViewModel @Inject constructor(
             }
             is SettingsEvent.SetSpeedDropAlertEnabled -> launchUpdate {
                 preferencesRepository.setSpeedDropAlertEnabled(event.enabled)
+            }
+            is SettingsEvent.SetChargeLimitTargetPct -> launchUpdate {
+                preferencesRepository.setChargeLimitTargetPct(event.percent)
+            }
+            is SettingsEvent.SetHighTempAlertEnabled -> launchUpdate {
+                preferencesRepository.setHighTempAlertEnabled(event.enabled)
             }
             SettingsEvent.OpenCapacityDialog -> {
                 _state.update { it.copy(showCapacityDialog = true) }

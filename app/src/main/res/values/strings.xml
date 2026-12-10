@@ -185,7 +185,7 @@
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_dynamic_color">Material You Dynamic Color</string>
-    <string name="settings_dynamic_color_desc">Use wallpaper palette instead of 電荷Watt Teal &amp; Copper</string>
+    <string name="settings_dynamic_color_desc">Adapt palette to your wallpaper instead of Cobalt Volt &amp; Solar Amber</string>
     <string name="settings_temp_unit">Temperature Unit</string>
     <string name="settings_temp_celsius">Celsius (°C)</string>
     <string name="settings_temp_fahrenheit">Fahrenheit (°F)</string>
@@ -194,6 +194,54 @@
     <string name="snackbar_peak_reset">Peak wattage reset</string>
     <string name="snackbar_recording_started">Recording charging session</string>
     <string name="snackbar_recording_saved">Session saved to History</string>
+    <string name="snackbar_recording_auto_stopped">Charger unplugged — session saved to History</string>
+    <string name="snackbar_session_tag_saved">Session details saved</string>
+
+    <!-- Quick Settings Tile -->
+    <string name="tile_name">電荷Watt</string>
+    <string name="tile_label_recording">Recording</string>
+    <string name="tile_label_with_watts">電荷Watt • %1$.1f W</string>
+    <string name="tile_label_recording_with_watts">Rec • %1$.1f W</string>
+    <string name="tile_subtitle_charging">%1$.1f W • %2$d%%</string>
+    <string name="tile_subtitle_discharging">Load %1$.1f W • %2$d%%</string>
+    <string name="tile_subtitle_recording">Recording • %1$.1f W</string>
+
+    <!-- Interactive Chart Scrubbing -->
+    <string name="chart_scrub_hint">Drag across chart to inspect values</string>
+    <string name="chart_scrub_clear">Clear</string>
+    <string name="chart_axis_now">Now</string>
+    <string name="chart_axis_window_60s">-60s</string>
+    <string name="chart_axis_start_zero">0s</string>
+    <string name="chart_current_scrub_readout">%1$s mA • %2$d/%3$d</string>
+    <string name="chart_current_desc">60-second current sparkline chart</string>
+    <string name="chart_dual_desc">Power and temperature curve chart peaking at %1$.1f Watts</string>
+    <string name="chart_dual_scrub_primary">%1$s • %2$.1f W • %3$.1f %4$s</string>
+    <string name="chart_dual_scrub_secondary">%1$.2f V • %2$s mA • %3$d%%</string>
+
+    <!-- Charger & Cable Session Tagging -->
+    <string name="history_filter_all">All</string>
+    <string name="session_tag_section_label">Charger &amp; Cable</string>
+    <string name="session_tag_add_prompt">Add charger / cable tag</string>
+    <string name="session_tag_edit_action">Edit charger tag and notes</string>
+    <string name="session_tag_dialog_title">Tag Charger &amp; Cable</string>
+    <string name="session_tag_field_label">Charger / Cable</string>
+    <string name="session_tag_field_hint">e.g. Anker 65W GaN + 100W cable</string>
+    <string name="session_tag_recent_label">Recent tags</string>
+    <string name="session_notes_field_label">Notes (optional)</string>
+    <string name="session_notes_field_hint">e.g. Case removed, ambient 24 °C</string>
+
+    <!-- Material 3 Headers, Adaptive Two-Pane & Permission Recovery -->
+    <string name="meter_status_chip_recording">Recording</string>
+    <string name="meter_status_chip_charging">Charging • %1$s</string>
+    <string name="meter_status_chip_full">Full • %1$s</string>
+    <string name="meter_status_chip_discharging">On Battery</string>
+    <string name="meter_current_drilldown_hint">60s curve</string>
+    <string name="meter_thermal_drilldown_hint">Ranges</string>
+    <string name="format_two_part_bullet">%1$s • %2$s</string>
+    <string name="history_detail_placeholder_title">Select a session</string>
+    <string name="history_detail_placeholder_body">Choose a recorded charging session from the list to inspect its power curve, thermal behavior, and CSV export.</string>
+    <string name="settings_notifications_denied_message">Notification permission is off. Enable notifications in App Settings for charging speed alerts.</string>
+    <string name="settings_open_app_settings">App Settings</string>
 
     <!-- Charging Speed Alerts -->
     <string name="alert_channel_name">Charging Speed Alerts</string>
@@ -215,4 +263,81 @@
     <string name="settings_alerts_off">Off</string>
     <string name="settings_alerts_power_drop">Power Drop Alert</string>
     <string name="settings_alerts_power_drop_desc" formatted="false">Warn if charging drops by 50% or more from peak before 80% battery</string>
+
+    <!-- Recording Automation & Safety -->
+    <string name="settings_auto_start_plug_in">Auto-record on plug-in</string>
+    <string name="settings_auto_start_plug_in_desc">Automatically start recording when a charger connects while the app is open</string>
+    <string name="settings_discard_short_sessions">Discard accidental unplugs</string>
+    <string name="settings_discard_short_sessions_desc">Skip saving auto-stopped sessions shorter than 15 seconds</string>
+    <string name="snackbar_recording_discarded_short">Short session (&lt; 15s) discarded</string>
+    <string name="snackbar_recording_stopped_deleted">Recording stopped — session deleted</string>
+
+    <!-- Charge Limit & Thermal Safety Alerts -->
+    <string name="alert_charge_limit_title">Charge limit reached</string>
+    <string name="alert_charge_limit_body">Battery reached %1$d%% (your %2$d%% limit). Unplug now to reduce long-term wear.</string>
+    <string name="alert_high_temp_title">High battery temperature</string>
+    <string name="alert_high_temp_body">Battery temperature reached %1$s while charging. Consider removing the case or pausing fast charge.</string>
+    <string name="settings_alerts_charge_limit">Charge Limit Reminder</string>
+    <string name="settings_alerts_charge_limit_pct">%1$d%%</string>
+    <string name="settings_alerts_high_temp">High Temperature Alert</string>
+    <string name="settings_alerts_high_temp_desc">Warn if battery stays at or above %1$s for 10 seconds while charging</string>
+
+    <!-- History Bulk Export & Side-by-Side Comparison -->
+    <string name="history_compare_action">Compare sessions</string>
+    <string name="history_compare_exit">Exit compare</string>
+    <string name="history_compare_banner_pick_two">Select 2 sessions to compare (%1$d/2)</string>
+    <string name="history_compare_banner_ready">2 sessions selected</string>
+    <string name="history_compare_go">Compare</string>
+    <string name="history_export_menu">Export sessions</string>
+    <string name="history_export_all_csv">Export Summary CSV (All)</string>
+    <string name="history_export_full_json">Export Full Backup (JSON)</string>
+    <string name="history_export_empty">No sessions to export yet</string>
+    <string name="share_summary_csv_title">Share ChargeWatt summary CSV</string>
+    <string name="share_full_json_title">Share ChargeWatt JSON backup</string>
+    <string name="comparison_title">Compare Sessions</string>
+    <string name="comparison_metric_power">Power (W)</string>
+    <string name="comparison_metric_temp">Temperature</string>
+    <string name="comparison_chart_title">Overlay Curve (Elapsed Time)</string>
+    <string name="comparison_chart_scrub_hint">Drag across the chart to inspect side-by-side deltas</string>
+    <string name="comparison_chart_elapsed">At %1$s</string>
+    <string name="comparison_chart_delta">Δ %1$s</string>
+    <string name="comparison_benchmark_title">Side-by-Side Benchmark</string>
+    <string name="comparison_row_peak_power">Peak Power</string>
+    <string name="comparison_row_avg_power">Avg Power</string>
+    <string name="comparison_row_energy">Energy Added</string>
+    <string name="comparison_row_soc_gain">Charge Gained</string>
+    <string name="comparison_row_duration">Duration</string>
+    <string name="comparison_row_max_temp">Peak Temp</string>
+    <string name="comparison_missing_title">Sessions unavailable</string>
+    <string name="comparison_missing_body">One or both selected sessions were deleted.</string>
+    <string name="comparison_badge_a">A</string>
+    <string name="comparison_badge_b">B</string>
+
+    <!-- Glance Home-Screen Widget -->
+    <string name="widget_description">Live charging wattage, battery level, and one-tap session recording.</string>
+    <string name="widget_charging">Charging</string>
+    <string name="widget_full">Full</string>
+    <string name="widget_on_battery">On Battery</string>
+    <string name="widget_recording">Recording</string>
+    <string name="widget_action_record">Record</string>
+    <string name="widget_action_stop">Stop</string>
+    <string name="widget_action_refresh">Refresh wattage</string>
+    <string name="widget_error_fallback">ChargeWatt widget — tap to open</string>
+
+    <!-- Settings: About -->
+    <string name="settings_section_about">About</string>
+    <string name="settings_about_developer_title">Developed by gininaba</string>
+    <string name="settings_about_developer_desc">Crafted for accurate, real-time charging diagnostics on Android</string>
+    <string name="settings_about_version_title">Version</string>
+    <string name="settings_about_version_value">v%1$s (%2$d)</string>
+    <string name="settings_about_license_title">License</string>
+    <string name="settings_about_license_value">GPL-3.0</string>
+    <string name="settings_about_privacy_title">Offline &amp; Private</string>
+    <string name="settings_about_privacy_desc">No internet permission, no ads, and no telemetry leaves your device</string>
+    <string name="settings_about_source_title">Source Code</string>
+    <string name="settings_about_source_desc">github.com/gininaba/ChargeWatt</string>
+    <string name="settings_about_support_title">Support Development</string>
+    <string name="settings_about_support_desc">Free, open-source, and ad-free — optional donations help support updates</string>
+    <string name="settings_about_github_sponsors">GitHub Sponsors</string>
+    <string name="settings_about_buy_me_coffee">Buy Me a Coffee</string>
 </resources>

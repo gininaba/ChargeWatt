@@ -32,11 +32,15 @@ interface PreferencesRepository {
     suspend fun setCurrentUnitMode(mode: CurrentUnitMode)
     suspend fun setInvertPolarity(enabled: Boolean)
     suspend fun setAutoStopOnUnplug(enabled: Boolean)
+    suspend fun setAutoStartOnPlugIn(enabled: Boolean)
+    suspend fun setDiscardShortSessions(enabled: Boolean)
     suspend fun setDesignCapacityMah(capacityMah: Int?)
     suspend fun setSpeedAlertsEnabled(enabled: Boolean)
     suspend fun setSlowChargeThresholdWatts(watts: Int)
     suspend fun setTargetSpeedThresholdWatts(watts: Int?)
     suspend fun setSpeedDropAlertEnabled(enabled: Boolean)
+    suspend fun setChargeLimitTargetPct(percent: Int?)
+    suspend fun setHighTempAlertEnabled(enabled: Boolean)
 }
 
 @Singleton
@@ -55,11 +59,15 @@ class UserPreferencesRepository @Inject constructor(
         val CURRENT_UNIT_MODE = stringPreferencesKey("current_unit_mode")
         val INVERT_POLARITY = booleanPreferencesKey("invert_polarity")
         val AUTO_STOP_ON_UNPLUG = booleanPreferencesKey("auto_stop_on_unplug")
+        val AUTO_START_ON_PLUG_IN = booleanPreferencesKey("auto_start_on_plug_in")
+        val DISCARD_SHORT_SESSIONS = booleanPreferencesKey("discard_short_sessions")
         val DESIGN_CAPACITY_MAH = intPreferencesKey("design_capacity_mah")
         val SPEED_ALERTS_ENABLED = booleanPreferencesKey("speed_alerts_enabled")
         val SLOW_CHARGE_THRESHOLD_WATTS = intPreferencesKey("slow_charge_threshold_watts")
         val TARGET_SPEED_THRESHOLD_WATTS = intPreferencesKey("target_speed_threshold_watts")
         val SPEED_DROP_ALERT_ENABLED = booleanPreferencesKey("speed_drop_alert_enabled")
+        val CHARGE_LIMIT_TARGET_PCT = intPreferencesKey("charge_limit_target_pct")
+        val HIGH_TEMP_ALERT_ENABLED = booleanPreferencesKey("high_temp_alert_enabled")
     }
 
     override val preferences: Flow<UserPreferences> = dataStore.data
@@ -71,7 +79,7 @@ class UserPreferencesRepository @Inject constructor(
                 themeMode = prefs[Keys.THEME_MODE]
                     ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
                     ?: ThemeMode.SYSTEM,
-                useDynamicColor = prefs[Keys.USE_DYNAMIC_COLOR] ?: false,
+                useDynamicColor = prefs[Keys.USE_DYNAMIC_COLOR] ?: true,
                 temperatureUnit = prefs[Keys.TEMP_UNIT]
                     ?.let { runCatching { TemperatureUnit.valueOf(it) }.getOrNull() }
                     ?: TemperatureUnit.CELSIUS,
@@ -84,12 +92,16 @@ class UserPreferencesRepository @Inject constructor(
                     ?: CurrentUnitMode.AUTO,
                 invertPolarity = prefs[Keys.INVERT_POLARITY] ?: false,
                 autoStopOnUnplug = prefs[Keys.AUTO_STOP_ON_UNPLUG] ?: true,
+                autoStartOnPlugIn = prefs[Keys.AUTO_START_ON_PLUG_IN] ?: false,
+                discardShortSessions = prefs[Keys.DISCARD_SHORT_SESSIONS] ?: true,
                 designCapacityMah = prefs[Keys.DESIGN_CAPACITY_MAH],
                 speedAlertsEnabled = prefs[Keys.SPEED_ALERTS_ENABLED] ?: false,
                 slowChargeThresholdWatts = prefs[Keys.SLOW_CHARGE_THRESHOLD_WATTS] ?: 10,
                 targetSpeedThresholdWatts = prefs[Keys.TARGET_SPEED_THRESHOLD_WATTS]?.takeIf { it > 0 }
                     ?: if (prefs.contains(Keys.TARGET_SPEED_THRESHOLD_WATTS)) null else 30,
                 speedDropAlertEnabled = prefs[Keys.SPEED_DROP_ALERT_ENABLED] ?: true,
+                chargeLimitTargetPct = prefs[Keys.CHARGE_LIMIT_TARGET_PCT]?.takeIf { it in 50..99 },
+                highTempAlertEnabled = prefs[Keys.HIGH_TEMP_ALERT_ENABLED] ?: true,
             )
         }
 
@@ -133,6 +145,14 @@ class UserPreferencesRepository @Inject constructor(
         dataStore.edit { it[Keys.AUTO_STOP_ON_UNPLUG] = enabled }
     }
 
+    override suspend fun setAutoStartOnPlugIn(enabled: Boolean) {
+        dataStore.edit { it[Keys.AUTO_START_ON_PLUG_IN] = enabled }
+    }
+
+    override suspend fun setDiscardShortSessions(enabled: Boolean) {
+        dataStore.edit { it[Keys.DISCARD_SHORT_SESSIONS] = enabled }
+    }
+
     override suspend fun setDesignCapacityMah(capacityMah: Int?) {
         dataStore.edit { prefs ->
             if (capacityMah == null) {
@@ -159,6 +179,16 @@ class UserPreferencesRepository @Inject constructor(
 
     override suspend fun setSpeedDropAlertEnabled(enabled: Boolean) {
         dataStore.edit { it[Keys.SPEED_DROP_ALERT_ENABLED] = enabled }
+    }
+
+    override suspend fun setChargeLimitTargetPct(percent: Int?) {
+        dataStore.edit { prefs ->
+            prefs[Keys.CHARGE_LIMIT_TARGET_PCT] = percent ?: 0
+        }
+    }
+
+    override suspend fun setHighTempAlertEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.HIGH_TEMP_ALERT_ENABLED] = enabled }
     }
 }
 

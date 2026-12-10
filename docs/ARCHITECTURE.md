@@ -85,9 +85,9 @@ Every screen ViewModel follows four rules:
 
 ## Local Persistence (Room & DataStore)
 
-### Room Database (`chargewatt.db`, version `1`)
+### Room Database (`chargewatt.db`, version `2`)
 
-Schema JSON exports live in `app/schemas/com.aipos.chargewatt.data.local.ChargeWattDatabase/1.json`. The builder does not call `fallbackToDestructiveMigration()`; future schema updates require explicit `Migration` objects.
+Schema JSON exports live in `app/schemas/com.aipos.chargewatt.data.local.ChargeWattDatabase/` (`1.json`, `2.json`). The builder registers explicit `MIGRATION_1_2` (`ALTER TABLE charging_sessions ADD COLUMN chargerTag` / `notes`) and does not call `fallbackToDestructiveMigration()`.
 
 ```mermaid
 erDiagram
@@ -105,6 +105,8 @@ erDiagram
         TEXT plugSourceName
         INTEGER sampleCount
         INTEGER isActive
+        TEXT chargerTag
+        TEXT notes
     }
     telemetry_samples {
         INTEGER id PK
@@ -118,7 +120,7 @@ erDiagram
     }
 ```
 
-- While recording, `DefaultMeterRepository` inserts a `TelemetrySampleEntity` row every 3 seconds and updates the parent session aggregates (`peakWatts`, `avgWatts`, `maxTempCelsius`, `accumulatedWh`, `endLevelPct`).
+- While recording, `DefaultMeterRepository` inserts a `TelemetrySampleEntity` row every 3 seconds and updates live aggregates via `ChargingSessionDao.updateSessionTelemetry(...)` so user-edited `chargerTag` and `notes` on an active session are never overwritten.
 - Deleting a session cascades to its `telemetry_samples` rows via foreign key constraint.
 
 ### Preferences DataStore (`chargewatt_preferences`)
@@ -127,20 +129,25 @@ erDiagram
 
 ---
 
-## Foreground Service (`ChargingSessionService`)
+## Foreground Service (`ChargingSessionService`), Quick Settings Tile & Glance Widget
 
 Android 14+ (API 34–37) requires an explicit foreground service type. `ChargingSessionService` declares:
 
 - Permission: `android.permission.FOREGROUND_SERVICE_SPECIAL_USE`
 - Manifest property: `android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE` documenting continuous battery wattage telemetry recording while the screen is off.
+- Lifecycle: returns `START_NOT_STICKY`, awaits an initial hardware telemetry reading (up to 2s) before starting a cold session, and cleanly shuts down on manual stop, unplug auto-stop, `< 15s` short-unplug discard, or active-session deletion.
 - Notification channel: `charging_session_recording` with `IMPORTANCE_LOW` and `setSilent(true)` so periodic 1.5-second wattage updates do not chime or vibrate.
-- Lock-screen Stop action: a `PendingIntent` targeting `ChargingSessionService.ACTION_STOP` finalizes the Room row and stops the service cleanly.
+- Lock-screen Stop action: a `PendingIntent` targeting `ChargingSessionService.ACTION_STOP` (with dedicated `ic_stop` icon) finalizes the Room row and stops the service cleanly.
+
+`ChargeWattTileService` (`android.permission.BIND_QUICK_SETTINGS_TILE`) collects `MeterRepository.liveTelemetry` only between `onStartListening()` and `onStopListening()`. Because `liveTelemetry` uses `WhileSubscribed(5_000L)`, expanding the Quick Settings shade shows live charging wattage (`Tile.subtitle` on API 29+) and provides one-tap recording start/stop while dropping back to zero background polling once the shade closes.
+
+`ChargeWattGlanceWidget` (`androidx.glance:glance-appwidget` + `glance-material3`) uses `SizeMode.Exact` for compact (`2×1`/`3×1`) and expanded (`4×1`/`4×2`) responsive home-screen cards, Dynamic Color with Cobalt Volt fallback, zero-bitmap vector UI + zero-bitmap `onCompositionError` fallback, and an Android 12–16 FGS-safe `ToggleRecordingWidgetAction` that falls back to launching `MainActivity` with `EXTRA_AUTO_START_RECORDING` if background FGS start is restricted.
 
 ---
 
 ## Navigation and Edge-to-Edge
 
-- **Type-Safe Routes**: `AppDestinations.kt` defines `@Serializable` route types (`MeterRoute`, `HistoryRoute`, `SessionDetailRoute(val sessionId: Long)`, `HealthRoute`, `SettingsRoute`). Only primitive IDs cross navigation boundaries; `SessionDetailViewModel` loads data from Room via `savedStateHandle.toRoute<SessionDetailRoute>()`.
+- **Type-Safe Routes**: `AppDestinations.kt` defines `@Serializable` route types (`MeterRoute`, `HistoryRoute`, `SessionDetailRoute(val sessionId: Long)`, `SessionComparisonRoute(val sessionAId: Long, val sessionBId: Long)`, `HealthRoute`, `SettingsRoute`). Only primitive IDs cross navigation boundaries, and unfolding/rotating from mobile `SessionDetailRoute` to wide-screen two-pane History preserves the viewed `sessionId` via `SavedStateHandle`.
 - **Adaptive Shell**: `ChargeWattApp.kt` uses Material 3 `NavigationSuiteScaffold`, rendering a bottom `NavigationBar` on compact portrait phones and adapting to a `NavigationRail` on wider windows.
 - **Edge-to-Edge**: `MainActivity` calls `enableEdgeToEdge()` and updates `SystemBarStyle` whenever `ThemeMode` toggles between Light and Dark.
 

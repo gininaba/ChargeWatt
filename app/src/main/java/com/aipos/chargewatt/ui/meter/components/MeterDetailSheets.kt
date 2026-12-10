@@ -2,6 +2,8 @@ package com.aipos.chargewatt.ui.meter.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,8 +21,14 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,7 +38,12 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import com.aipos.chargewatt.R
 import com.aipos.chargewatt.domain.meter.PowerCalculator
@@ -53,6 +66,9 @@ fun CurrentDetailSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var scrubbedIndex by rememberSaveable { mutableStateOf<Int?>(null) }
+    val validScrubIndex = scrubbedIndex?.takeIf { it in historyMa.indices }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -78,15 +94,48 @@ fun CurrentDetailSheet(
                 )
             }
 
-            CurrentSparklineChart(
-                samples = historyMa,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(120.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                    .padding(12.dp),
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (validScrubIndex != null) {
+                        val sampleVal = historyMa[validScrubIndex]
+                        Text(
+                            text = stringResource(
+                                R.string.chart_current_scrub_readout,
+                                rememberSignedMa(sampleVal),
+                                validScrubIndex + 1,
+                                historyMa.size,
+                            ),
+                            style = ChargeWattThemeExtras.monoTypography.telemetryMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        TextButton(onClick = { scrubbedIndex = null }) {
+                            Text(text = stringResource(R.string.chart_scrub_clear))
+                        }
+                    } else {
+                        Text(
+                            text = stringResource(R.string.chart_scrub_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                CurrentSparklineChart(
+                    samples = historyMa,
+                    selectedIndex = validScrubIndex,
+                    onSelectIndex = { scrubbedIndex = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(152.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                )
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -151,17 +200,65 @@ private fun CurrentStatColumn(
 @Composable
 private fun CurrentSparklineChart(
     samples: List<Double>,
+    selectedIndex: Int?,
+    onSelectIndex: (Int?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val lineColor = MaterialTheme.colorScheme.primary
-    val zeroLineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+    val colorScheme = MaterialTheme.colorScheme
+    val lineColor = colorScheme.primary
+    val cursorColor = colorScheme.tertiary
+    val zeroLineColor = colorScheme.outlineVariant.copy(alpha = 0.55f)
+    val axisLabelStyle = ChargeWattThemeExtras.monoTypography.telemetryLabel.copy(
+        color = colorScheme.onSurfaceVariant,
+    )
+    val textMeasurer = rememberTextMeasurer()
+    val chartDesc = stringResource(R.string.chart_current_desc)
+    val windowStartLabel = stringResource(R.string.chart_axis_window_60s)
+    val windowEndLabel = stringResource(R.string.chart_axis_now)
 
-    Canvas(modifier = modifier) {
+    val leftPadPx = remember { 48.dp }
+    val bottomPadPx = remember { 18.dp }
+
+    Canvas(
+        modifier = modifier
+            .semantics { contentDescription = chartDesc }
+            .pointerInput(samples.size) {
+                if (samples.size < 2) return@pointerInput
+                val leftPx = leftPadPx.toPx()
+                val plotWidth = (size.width - leftPx).coerceAtLeast(1f)
+                fun indexForX(x: Float): Int {
+                    val ratio = ((x - leftPx) / plotWidth).coerceIn(0f, 1f)
+                    return (ratio * (samples.size - 1)).roundToInt().coerceIn(0, samples.lastIndex)
+                }
+                detectTapGestures { offset ->
+                    val idx = indexForX(offset.x)
+                    onSelectIndex(if (selectedIndex == idx) null else idx)
+                }
+            }
+            .pointerInput(samples.size) {
+                if (samples.size < 2) return@pointerInput
+                val leftPx = leftPadPx.toPx()
+                val plotWidth = (size.width - leftPx).coerceAtLeast(1f)
+                fun indexForX(x: Float): Int {
+                    val ratio = ((x - leftPx) / plotWidth).coerceIn(0f, 1f)
+                    return (ratio * (samples.size - 1)).roundToInt().coerceIn(0, samples.lastIndex)
+                }
+                detectHorizontalDragGestures { change, _ ->
+                    change.consume()
+                    onSelectIndex(indexForX(change.position.x))
+                }
+            },
+    ) {
+        val leftMargin = leftPadPx.toPx()
+        val bottomMargin = bottomPadPx.toPx()
+        val plotWidth = (size.width - leftMargin).coerceAtLeast(1f)
+        val plotHeight = (size.height - bottomMargin).coerceAtLeast(1f)
+
         if (samples.size < 2) {
             drawLine(
                 color = zeroLineColor,
-                start = Offset(0f, size.height / 2f),
-                end = Offset(size.width, size.height / 2f),
+                start = Offset(leftMargin, plotHeight / 2f),
+                end = Offset(size.width, plotHeight / 2f),
                 strokeWidth = 2f,
             )
             return@Canvas
@@ -174,22 +271,50 @@ private fun CurrentSparklineChart(
         val paddedMax = maxVal + span * 0.12
         val totalSpan = (paddedMax - paddedMin).coerceAtLeast(1.0)
 
-        // Draw zero reference line if within visible range
+        // Y-axis max and min labels
+        val maxLabel = textMeasurer.measure(
+            text = String.format(Locale.US, "%+.0f", maxVal),
+            style = axisLabelStyle,
+        )
+        val minLabel = textMeasurer.measure(
+            text = String.format(Locale.US, "%+.0f", minVal),
+            style = axisLabelStyle,
+        )
+        drawText(
+            textLayoutResult = maxLabel,
+            topLeft = Offset(0f, 0f),
+        )
+        drawText(
+            textLayoutResult = minLabel,
+            topLeft = Offset(0f, (plotHeight - minLabel.size.height).coerceAtLeast(0f)),
+        )
+
+        // X-axis labels (-60s ... Now)
+        val startLayout = textMeasurer.measure(text = windowStartLabel, style = axisLabelStyle)
+        val endLayout = textMeasurer.measure(text = windowEndLabel, style = axisLabelStyle)
+        val xLabelY = (size.height - startLayout.size.height).coerceAtLeast(plotHeight)
+        drawText(textLayoutResult = startLayout, topLeft = Offset(leftMargin, xLabelY))
+        drawText(
+            textLayoutResult = endLayout,
+            topLeft = Offset((size.width - endLayout.size.width).coerceAtLeast(leftMargin), xLabelY),
+        )
+
+        // Zero reference line if within visible range
         if (0.0 in paddedMin..paddedMax) {
-            val zeroY = size.height * (1f - ((0.0 - paddedMin) / totalSpan).toFloat())
+            val zeroY = plotHeight * (1f - ((0.0 - paddedMin) / totalSpan).toFloat())
             drawLine(
                 color = zeroLineColor,
-                start = Offset(0f, zeroY),
+                start = Offset(leftMargin, zeroY),
                 end = Offset(size.width, zeroY),
                 strokeWidth = 1.5f,
             )
         }
 
         val path = Path()
-        val stepX = size.width / (samples.size - 1).coerceAtLeast(1)
+        val stepX = plotWidth / (samples.size - 1).coerceAtLeast(1)
         samples.forEachIndexed { idx, value ->
-            val x = idx * stepX
-            val y = size.height * (1f - ((value - paddedMin) / totalSpan).toFloat())
+            val x = leftMargin + idx * stepX
+            val y = plotHeight * (1f - ((value - paddedMin) / totalSpan).toFloat())
             if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
 
@@ -202,6 +327,28 @@ private fun CurrentSparklineChart(
                 join = StrokeJoin.Round,
             ),
         )
+
+        // Scrub cursor & highlighted point
+        if (selectedIndex != null && selectedIndex in samples.indices) {
+            val sx = leftMargin + selectedIndex * stepX
+            val sy = plotHeight * (1f - ((samples[selectedIndex] - paddedMin) / totalSpan).toFloat())
+            drawLine(
+                color = cursorColor.copy(alpha = 0.7f),
+                start = Offset(sx, 0f),
+                end = Offset(sx, plotHeight),
+                strokeWidth = 2f,
+            )
+            drawCircle(
+                color = colorScheme.surfaceContainerLowest,
+                radius = 7f,
+                center = Offset(sx, sy),
+            )
+            drawCircle(
+                color = cursorColor,
+                radius = 5f,
+                center = Offset(sx, sy),
+            )
+        }
     }
 }
 
@@ -327,4 +474,3 @@ internal fun rememberSignedMa(valueMa: Double): String {
         String.format(Locale.US, "%,d", rounded)
     }
 }
-

@@ -1,0 +1,6 @@
+Initial v1.0.0 release:
+- Live analog charging wattage meter with 30W / 60W / 120W scales and OEM calibration
+- Lock-screen session recording, Quick Settings tile, and Material You home-screen widget
+- Side-by-side charger comparison mode with interactive scrubbable overlay curves
+- Charging speed alerts, 80%/85%/90% charge limit reminders, and 42 °C thermal warnings
+- Per-session CSV, all-sessions benchmark summary CSV, and full JSON backup export

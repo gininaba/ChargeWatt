@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.aipos.chargewatt.R
 import com.aipos.chargewatt.data.preferences.PreferencesRepository
+import com.aipos.chargewatt.data.repository.MeterRepository
 import com.aipos.chargewatt.data.repository.SessionRepository
 import com.aipos.chargewatt.domain.model.SessionDetailData
 import com.aipos.chargewatt.domain.model.TemperatureUnit
@@ -30,7 +31,9 @@ data class SessionDetailUiState(
     val isLoading: Boolean = true,
     val detail: SessionDetailData? = null,
     val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
+    val recentChargerTags: List<String> = emptyList(),
     val showDeleteDialog: Boolean = false,
+    val showEditTagDialog: Boolean = false,
 )
 
 sealed interface SessionDetailEvent {
@@ -38,11 +41,14 @@ sealed interface SessionDetailEvent {
     data object RequestDelete : SessionDetailEvent
     data object ConfirmDelete : SessionDetailEvent
     data object DismissDelete : SessionDetailEvent
+    data object OpenEditTagDialog : SessionDetailEvent
+    data object DismissEditTagDialog : SessionDetailEvent
+    data class SaveMetadata(val chargerTag: String?, val notes: String?) : SessionDetailEvent
 }
 
 sealed interface SessionDetailEffect {
     data class ShareCsv(val uri: Uri) : SessionDetailEffect
-    data class ShowMessage(@StringRes val messageRes: Int) : SessionDetailEffect
+    data class ShowMessage(@param:StringRes val messageRes: Int) : SessionDetailEffect
     data object NavigateBack : SessionDetailEffect
 }
 
@@ -51,9 +57,11 @@ class SessionDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val sessionRepository: SessionRepository,
     private val preferencesRepository: PreferencesRepository,
+    private val meterRepository: MeterRepository,
 ) : ViewModel() {
 
-    private val route = savedStateHandle.toRoute<SessionDetailRoute>()
+    private val sessionId: Long = savedStateHandle.get<Long>("sessionId")
+        ?: savedStateHandle.toRoute<SessionDetailRoute>().sessionId
 
     private val _state = MutableStateFlow(SessionDetailUiState())
     val state: StateFlow<SessionDetailUiState> = _state.asStateFlow()
@@ -64,18 +72,21 @@ class SessionDetailViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             combine(
-                sessionRepository.observeSessionDetail(route.sessionId),
+                sessionRepository.observeSessionDetail(sessionId),
                 preferencesRepository.preferences,
-            ) { detail, prefs -> detail to prefs.temperatureUnit }
-                .collect { (detail, tempUnit) ->
-                    _state.update { current ->
-                        current.copy(
-                            isLoading = false,
-                            detail = detail,
-                            temperatureUnit = tempUnit,
-                        )
-                    }
+                sessionRepository.observeRecentChargerTags(),
+            ) { detail, prefs, recentTags ->
+                Triple(detail, prefs.temperatureUnit, recentTags)
+            }.collect { (detail, tempUnit, recentTags) ->
+                _state.update { current ->
+                    current.copy(
+                        isLoading = false,
+                        detail = detail,
+                        temperatureUnit = tempUnit,
+                        recentChargerTags = recentTags,
+                    )
                 }
+            }
         }
     }
 
@@ -83,7 +94,7 @@ class SessionDetailViewModel @Inject constructor(
         when (event) {
             SessionDetailEvent.ExportCsv -> {
                 viewModelScope.launch {
-                    sessionRepository.exportSessionToCsvUri(route.sessionId)
+                    sessionRepository.exportSessionToCsvUri(sessionId)
                         .onSuccess { uri ->
                             _effects.trySend(SessionDetailEffect.ShareCsv(uri))
                         }
@@ -103,11 +114,30 @@ class SessionDetailViewModel @Inject constructor(
             SessionDetailEvent.ConfirmDelete -> {
                 _state.update { it.copy(showDeleteDialog = false) }
                 viewModelScope.launch {
-                    sessionRepository.deleteSession(route.sessionId)
+                    meterRepository.stopRecordingIfSession(sessionId)
+                    sessionRepository.deleteSession(sessionId)
                     _effects.trySend(SessionDetailEffect.NavigateBack)
+                }
+            }
+            SessionDetailEvent.OpenEditTagDialog -> {
+                _state.update { it.copy(showEditTagDialog = true) }
+            }
+            SessionDetailEvent.DismissEditTagDialog -> {
+                _state.update { it.copy(showEditTagDialog = false) }
+            }
+            is SessionDetailEvent.SaveMetadata -> {
+                _state.update { it.copy(showEditTagDialog = false) }
+                viewModelScope.launch {
+                    sessionRepository.updateSessionMetadata(
+                        sessionId = sessionId,
+                        chargerTag = event.chargerTag,
+                        notes = event.notes,
+                    )
+                    _effects.trySend(
+                        SessionDetailEffect.ShowMessage(R.string.snackbar_session_tag_saved)
+                    )
                 }
             }
         }
     }
 }
-

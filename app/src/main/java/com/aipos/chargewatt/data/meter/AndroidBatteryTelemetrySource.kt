@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.Build
+import androidx.core.content.ContextCompat
 import com.aipos.chargewatt.domain.model.PlugSource
 import com.aipos.chargewatt.domain.model.RawBatteryReading
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -47,12 +48,12 @@ class AndroidBatteryTelemetrySource @Inject constructor(
         }
 
         val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("UnspecifiedRegisterReceiverFlag")
-            context.registerReceiver(receiver, filter)
-        }
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
 
         latestIntent?.let { trySend(buildReading(it)) }
 

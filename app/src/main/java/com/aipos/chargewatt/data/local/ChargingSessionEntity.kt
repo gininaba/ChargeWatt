@@ -18,5 +18,7 @@ data class ChargingSessionEntity(
     val plugSourceName: String,
     val sampleCount: Int = 0,
     val isActive: Boolean = true,
+    val chargerTag: String? = null,
+    val notes: String? = null,
 )
 

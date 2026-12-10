@@ -1,28 +1,35 @@
 package com.aipos.chargewatt.ui.health
 
 import android.os.BatteryManager
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -45,16 +52,23 @@ import kotlin.math.roundToInt
 
 @Composable
 fun HealthRoute(
+    isWideScreen: Boolean,
     modifier: Modifier = Modifier,
     viewModel: HealthViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    HealthScreen(state = state, modifier = modifier)
+    HealthScreen(
+        state = state,
+        isWideScreen = isWideScreen,
+        modifier = modifier,
+    )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HealthScreen(
     state: HealthUiState,
+    isWideScreen: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -78,226 +92,243 @@ fun HealthScreen(
         if (state.temperatureUnit == TemperatureUnit.CELSIUS) R.string.meter_unit_celsius
         else R.string.meter_unit_fahrenheit
     )
+    val formattedTemp = String.format(Locale.US, "%.1f %s", displayTemp, tempUnitStr)
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.health_title),
-            style = MaterialTheme.typography.headlineMedium,
-            color = colorScheme.onSurface,
+    Column(modifier = modifier.fillMaxSize()) {
+        TopAppBar(
+            title = {
+                Text(
+                    text = stringResource(R.string.health_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colorScheme.onSurface,
+                )
+            },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = colorScheme.surface,
+            ),
         )
 
-        // Hero Condition Summary
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = colorScheme.surfaceContainerLowest,
-            border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.4f)),
-            modifier = Modifier.fillMaxWidth(),
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                .let { if (isWideScreen) it.navigationBarsPadding() else it }
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(healthTint),
-                        )
-                        Text(
-                            text = stringResource(R.string.health_status_label),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Text(
-                        text = healthLabel,
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = colorScheme.onSurface,
-                    )
-                    Text(
-                        text = "${thermalZoneLabel(telemetry.thermalZone)} • ${
-                            String.format(Locale.US, "%.1f %s", displayTemp, tempUnitStr)
-                        }",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = when (telemetry.thermalZone) {
-                            ThermalZone.OPTIMAL -> extendedColors.success
-                            ThermalZone.WARM -> extendedColors.warning
-                            ThermalZone.HOT -> colorScheme.error
-                            ThermalZone.COLD -> colorScheme.secondary
-                        },
-                    )
-                }
-
-                Column(horizontalAlignment = Alignment.End) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_battery_saver_filled),
-                        contentDescription = null,
-                        tint = colorScheme.primary,
-                        modifier = Modifier.size(32.dp),
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = stringResource(R.string.meter_percent_format, telemetry.levelPercent),
-                        style = mono.telemetryLarge,
-                        color = colorScheme.onSurface,
-                    )
-                }
-            }
-        }
-
-        // Hardware Telemetry Table (Single surface, hairline dividers — respects 1:3 containment)
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = stringResource(R.string.health_section_hardware),
-                style = MaterialTheme.typography.titleMedium,
-                color = colorScheme.onSurface,
-            )
-
+            // Hero Condition Summary (borderless M3 tonal stage)
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = colorScheme.surfaceContainerLowest,
-                border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.4f)),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    DiagnosticRow(
-                        label = stringResource(R.string.health_technology_label),
-                        value = telemetry.technology.ifBlank { stringResource(R.string.health_unknown) },
-                    )
-                    HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.3f))
-
-                    DiagnosticRow(
-                        label = stringResource(R.string.health_cycle_count_label),
-                        value = telemetry.cycleCount?.toString()
-                            ?: stringResource(R.string.health_cycle_count_unavailable),
-                        isMuted = telemetry.cycleCount == null,
-                    )
-                    HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.3f))
-
-                    DiagnosticRow(
-                        label = stringResource(R.string.health_charge_counter_label),
-                        value = telemetry.chargeCounterMah?.let {
-                            stringResource(R.string.health_mah_format, it)
-                        } ?: stringResource(R.string.meter_not_available),
-                        isMuted = telemetry.chargeCounterMah == null,
-                    )
-                    HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.3f))
-
-                    val estFullValue = when {
-                        telemetry.estimatedFullCapacityMah != null && state.designCapacityMah != null && state.designCapacityMah > 0 -> {
-                            val pct = ((telemetry.estimatedFullCapacityMah.toDouble() / state.designCapacityMah) * 100.0)
-                                .roundToInt()
-                                .coerceIn(1, 120)
-                            stringResource(
-                                R.string.health_capacity_ratio_format,
-                                telemetry.estimatedFullCapacityMah,
-                                pct,
-                            )
-                        }
-                        telemetry.estimatedFullCapacityMah != null ->
-                            stringResource(R.string.health_mah_format, telemetry.estimatedFullCapacityMah)
-                        else -> stringResource(R.string.meter_not_available)
-                    }
-                    DiagnosticRow(
-                        label = stringResource(R.string.health_estimated_full_label),
-                        value = estFullValue,
-                        valueColor = if (telemetry.estimatedFullCapacityMah != null) colorScheme.primary else colorScheme.onSurfaceVariant,
-                        isMuted = telemetry.estimatedFullCapacityMah == null,
-                    )
-                    HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.3f))
-
-                    DiagnosticRow(
-                        label = stringResource(R.string.health_design_capacity_label),
-                        value = state.designCapacityMah?.let {
-                            stringResource(R.string.health_mah_format, it)
-                        } ?: stringResource(R.string.health_design_capacity_unset),
-                        isMuted = state.designCapacityMah == null,
-                    )
-                    HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.3f))
-
-                    DiagnosticRow(
-                        label = stringResource(R.string.health_voltage_label),
-                        value = String.format(
-                            Locale.US,
-                            "%.3f %s",
-                            telemetry.batteryVoltageVolts,
-                            stringResource(R.string.meter_unit_volts),
-                        ),
-                    )
-                    HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.3f))
-
-                    DiagnosticRow(
-                        label = stringResource(R.string.health_temp_label),
-                        value = String.format(Locale.US, "%.1f %s", displayTemp, tempUnitStr),
-                    )
-                }
-            }
-        }
-
-        // Longevity Guidance (Clean tonal surface without repetitive card grid)
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = stringResource(R.string.health_section_guidance),
-                style = MaterialTheme.typography.titleMedium,
-                color = colorScheme.onSurface,
-            )
-
-            Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(20.dp),
                 color = colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                        .padding(20.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(healthTint),
+                            )
+                            Text(
+                                text = stringResource(R.string.health_status_label),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colorScheme.onSurfaceVariant,
+                            )
+                        }
                         Text(
-                            text = stringResource(R.string.health_guidance_thermal_title),
-                            style = MaterialTheme.typography.titleSmall,
+                            text = healthLabel,
+                            style = MaterialTheme.typography.headlineLarge,
                             color = colorScheme.onSurface,
                         )
                         Text(
-                            text = stringResource(R.string.health_guidance_thermal_body),
+                            text = stringResource(
+                                R.string.format_two_part_bullet,
+                                thermalZoneLabel(telemetry.thermalZone),
+                                formattedTemp,
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = colorScheme.onSurfaceVariant,
+                            color = when (telemetry.thermalZone) {
+                                ThermalZone.OPTIMAL -> extendedColors.success
+                                ThermalZone.WARM -> extendedColors.warning
+                                ThermalZone.HOT -> colorScheme.error
+                                ThermalZone.COLD -> colorScheme.secondary
+                            },
                         )
                     }
-                    HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.3f))
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = stringResource(R.string.health_guidance_window_title),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = colorScheme.onSurface,
+
+                    Column(horizontalAlignment = Alignment.End) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_battery_saver_filled),
+                            contentDescription = null,
+                            tint = colorScheme.primary,
+                            modifier = Modifier.size(32.dp),
                         )
+                        Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = stringResource(R.string.health_guidance_window_body),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colorScheme.onSurfaceVariant,
+                            text = stringResource(R.string.meter_percent_format, telemetry.levelPercent),
+                            style = mono.telemetryLarge,
+                            color = colorScheme.onSurface,
                         )
                     }
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.height(8.dp))
+            // Hardware Telemetry Table (Single tonal surface, hairline dividers)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.health_section_hardware),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colorScheme.onSurface,
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        DiagnosticRow(
+                            label = stringResource(R.string.health_technology_label),
+                            value = telemetry.technology.ifBlank { stringResource(R.string.health_unknown) },
+                        )
+                        HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.35f))
+
+                        DiagnosticRow(
+                            label = stringResource(R.string.health_cycle_count_label),
+                            value = telemetry.cycleCount?.toString()
+                                ?: stringResource(R.string.health_cycle_count_unavailable),
+                            isMuted = telemetry.cycleCount == null,
+                        )
+                        HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.35f))
+
+                        DiagnosticRow(
+                            label = stringResource(R.string.health_charge_counter_label),
+                            value = telemetry.chargeCounterMah?.let {
+                                stringResource(R.string.health_mah_format, it)
+                            } ?: stringResource(R.string.meter_not_available),
+                            isMuted = telemetry.chargeCounterMah == null,
+                        )
+                        HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.35f))
+
+                        val estFullValue = when {
+                            telemetry.estimatedFullCapacityMah != null &&
+                                state.designCapacityMah != null &&
+                                state.designCapacityMah > 0 -> {
+                                val pct = ((telemetry.estimatedFullCapacityMah.toDouble() / state.designCapacityMah) * 100.0)
+                                    .roundToInt()
+                                    .coerceIn(1, 120)
+                                stringResource(
+                                    R.string.health_capacity_ratio_format,
+                                    telemetry.estimatedFullCapacityMah,
+                                    pct,
+                                )
+                            }
+                            telemetry.estimatedFullCapacityMah != null ->
+                                stringResource(R.string.health_mah_format, telemetry.estimatedFullCapacityMah)
+                            else -> stringResource(R.string.meter_not_available)
+                        }
+                        DiagnosticRow(
+                            label = stringResource(R.string.health_estimated_full_label),
+                            value = estFullValue,
+                            valueColor = if (telemetry.estimatedFullCapacityMah != null) {
+                                colorScheme.primary
+                            } else {
+                                colorScheme.onSurfaceVariant
+                            },
+                            isMuted = telemetry.estimatedFullCapacityMah == null,
+                        )
+                        HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.35f))
+
+                        DiagnosticRow(
+                            label = stringResource(R.string.health_design_capacity_label),
+                            value = state.designCapacityMah?.let {
+                                stringResource(R.string.health_mah_format, it)
+                            } ?: stringResource(R.string.health_design_capacity_unset),
+                            isMuted = state.designCapacityMah == null,
+                        )
+                        HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.35f))
+
+                        DiagnosticRow(
+                            label = stringResource(R.string.health_voltage_label),
+                            value = String.format(
+                                Locale.US,
+                                "%.3f %s",
+                                telemetry.batteryVoltageVolts,
+                                stringResource(R.string.meter_unit_volts),
+                            ),
+                        )
+                        HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.35f))
+
+                        DiagnosticRow(
+                            label = stringResource(R.string.health_temp_label),
+                            value = formattedTemp,
+                        )
+                    }
+                }
+            }
+
+            // Longevity Guidance
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.health_section_guidance),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colorScheme.onSurface,
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = stringResource(R.string.health_guidance_thermal_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colorScheme.onSurface,
+                            )
+                            Text(
+                                text = stringResource(R.string.health_guidance_thermal_body),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.35f))
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = stringResource(R.string.health_guidance_window_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colorScheme.onSurface,
+                            )
+                            Text(
+                                text = stringResource(R.string.health_guidance_window_body),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+        }
     }
 }
 
@@ -344,4 +375,3 @@ private fun batteryHealthLabel(healthCode: Int): String = stringResource(
         else -> R.string.health_unknown
     }
 )
-

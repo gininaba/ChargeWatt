@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.aipos.chargewatt.R
 import com.aipos.chargewatt.data.preferences.PreferencesRepository
 import com.aipos.chargewatt.data.repository.MeterRepository
+import com.aipos.chargewatt.data.repository.RecordingEvent
 import com.aipos.chargewatt.domain.meter.PowerCalculator
 import com.aipos.chargewatt.domain.model.ChargingSpeedAlert
 import com.aipos.chargewatt.domain.model.GaugeScale
@@ -51,7 +52,7 @@ sealed interface MeterEvent {
 }
 
 sealed interface MeterEffect {
-    data class ShowMessage(@StringRes val messageRes: Int) : MeterEffect
+    data class ShowMessage(@param:StringRes val messageRes: Int) : MeterEffect
     data object StartRecordingService : MeterEffect
     data object StopRecordingService : MeterEffect
 }
@@ -68,6 +69,10 @@ class MeterViewModel @Inject constructor(
     private val _effects = Channel<MeterEffect>(Channel.BUFFERED)
     val effects: Flow<MeterEffect> = _effects.receiveAsFlow()
 
+    private var lastDefaultScale: GaugeScale? = null
+    private var lastAutoScale: Boolean? = null
+    private var lastObservedCharging: Boolean? = null
+
     init {
         viewModelScope.launch {
             combine(
@@ -76,13 +81,37 @@ class MeterViewModel @Inject constructor(
                 meterRepository.activeSpeedAlert,
             ) { telemetry, prefs, speedAlert -> Triple(telemetry, prefs, speedAlert) }
                 .collect { (telemetry, prefs, speedAlert) ->
+                    val settingsScaleChanged =
+                        (lastDefaultScale != null && lastDefaultScale != prefs.defaultScale) ||
+                            (lastAutoScale != null && lastAutoScale != prefs.autoScale)
+                    lastDefaultScale = prefs.defaultScale
+                    lastAutoScale = prefs.autoScale
+
+                    if (telemetry.timestampEpochMs > 0L) {
+                        val wasCharging = lastObservedCharging
+                        lastObservedCharging = telemetry.isCharging
+                        if (wasCharging == false &&
+                            telemetry.isCharging &&
+                            prefs.autoStartOnPlugIn &&
+                            !telemetry.isRecording
+                        ) {
+                            _effects.trySend(MeterEffect.StartRecordingService)
+                            _effects.trySend(MeterEffect.ShowMessage(R.string.snackbar_recording_started))
+                        }
+                    }
+
                     _state.update { current ->
-                        val baseScale = if (current.hasManualScaleOverride) {
+                        val effectiveManualOverride = if (settingsScaleChanged) {
+                            false
+                        } else {
+                            current.hasManualScaleOverride
+                        }
+                        val baseScale = if (effectiveManualOverride) {
                             current.selectedScale
                         } else {
                             prefs.defaultScale
                         }
-                        val resolvedScale = if (prefs.autoScale && !current.hasManualScaleOverride) {
+                        val resolvedScale = if (prefs.autoScale && !effectiveManualOverride) {
                             PowerCalculator.selectAutoScale(telemetry.smoothedWatts, baseScale)
                         } else {
                             baseScale
@@ -92,9 +121,24 @@ class MeterViewModel @Inject constructor(
                             selectedScale = resolvedScale,
                             temperatureUnit = prefs.temperatureUnit,
                             activeSpeedAlert = speedAlert,
+                            hasManualScaleOverride = effectiveManualOverride,
                         )
                     }
                 }
+        }
+
+        viewModelScope.launch {
+            meterRepository.recordingEvents.collect { event ->
+                when (event) {
+                    RecordingEvent.AutoStoppedOnUnplug -> {
+                        _effects.trySend(MeterEffect.ShowMessage(R.string.snackbar_recording_auto_stopped))
+                    }
+                    RecordingEvent.DiscardedShortSession -> {
+                        _effects.trySend(MeterEffect.ShowMessage(R.string.snackbar_recording_discarded_short))
+                    }
+                    RecordingEvent.StoppedForDeletion -> Unit
+                }
+            }
         }
     }
 

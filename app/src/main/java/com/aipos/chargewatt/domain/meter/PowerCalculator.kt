@@ -6,18 +6,35 @@ import com.aipos.chargewatt.domain.model.GaugeScale
 import com.aipos.chargewatt.domain.model.PlugSource
 import com.aipos.chargewatt.domain.model.TemperatureUnit
 import com.aipos.chargewatt.domain.model.ThermalZone
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 object PowerCalculator {
 
-    private const val MICROAMP_DETECTION_THRESHOLD = 25_000L
+    private const val MICROAMP_DETECTION_THRESHOLD = 10_000L
+    private const val FULL_MICROAMP_DETECTION_THRESHOLD = 500L
     private const val MILLIS_PER_HOUR = 3_600_000.0
     private const val EMA_ALPHA = 0.35
 
     /**
+     * Detects whether a raw BatteryManager.BATTERY_PROPERTY_CURRENT_NOW sample is clearly expressed
+     * in microamperes (µA) rather than milliamperes (mA).
+     */
+    fun isMicroampReading(rawCurrent: Long, isFull: Boolean): Boolean {
+        if (rawCurrent == Long.MIN_VALUE) return true
+        val magnitude = abs(rawCurrent)
+        return magnitude >= MICROAMP_DETECTION_THRESHOLD ||
+            (isFull && magnitude >= FULL_MICROAMP_DETECTION_THRESHOLD)
+    }
+
+    /**
      * Converts raw BatteryManager.BATTERY_PROPERTY_CURRENT_NOW into signed milliamps (mA),
-     * where positive indicates charging net inflow and negative indicates battery discharge.
+     * where positive indicates net charging inflow and negative indicates battery discharge.
+     *
+     * Supports sticky AUTO µA latching to prevent trickle-charge spikes when current falls below
+     * 10,000 µA, preserves real net-drain signs while plugged into weak ports, and aligns unplugged
+     * discharge to negative mA while allowing automatic or manual polarity inversion.
      */
     fun normalizeCurrentMa(
         rawCurrent: Long,
@@ -25,33 +42,33 @@ object PowerCalculator {
         isFull: Boolean,
         unitMode: CurrentUnitMode,
         invertPolarity: Boolean,
+        autoMicroampLatch: Boolean = false,
+        autoInvertedPolarityLatch: Boolean = false,
     ): Double {
         if (rawCurrent == 0L || rawCurrent == Long.MIN_VALUE || rawCurrent == Int.MIN_VALUE.toLong()) {
             return 0.0
         }
 
-        val magnitudeMa = when (unitMode) {
-            CurrentUnitMode.MICROAMPS -> abs(rawCurrent) / 1000.0
-            CurrentUnitMode.MILLIAMPS -> abs(rawCurrent).toDouble()
-            CurrentUnitMode.AUTO -> {
-                if (abs(rawCurrent) >= MICROAMP_DETECTION_THRESHOLD) {
-                    abs(rawCurrent) / 1000.0
-                } else {
-                    // Most modern phones report microamps even for small idle draw (e.g. 8000 uA = 8 mA)
-                    // except kernels that report raw mA (< 15000). Check realistic charging/idle bounds:
-                    // Values between 10,000 and 24,999 cannot be mA on phones (>10A single cell), so treat >= 10_000 as uA.
-                    if (abs(rawCurrent) >= 10_000L) {
-                        abs(rawCurrent) / 1000.0
-                    } else {
-                        abs(rawCurrent).toDouble()
-                    }
-                }
-            }
+        val treatAsMicroamps = when (unitMode) {
+            CurrentUnitMode.MICROAMPS -> true
+            CurrentUnitMode.MILLIAMPS -> false
+            CurrentUnitMode.AUTO -> autoMicroampLatch || isMicroampReading(rawCurrent, isFull)
+        }
+        val magnitudeMa = if (treatAsMicroamps) {
+            abs(rawCurrent) / 1000.0
+        } else {
+            abs(rawCurrent).toDouble()
         }
 
-        val expectedPositive = isCharging || isFull
-        val baseSigned = if (expectedPositive) magnitudeMa else -magnitudeMa
-        return if (invertPolarity) -baseSigned else baseSigned
+        if (!isCharging && !isFull) {
+            // A disconnected/discharging battery physically cannot have net positive inflow
+            return -magnitudeMa
+        }
+
+        val effectiveInvert = invertPolarity xor autoInvertedPolarityLatch
+        val rawIsPositive = rawCurrent > 0L
+        val signedPositive = if (effectiveInvert) !rawIsPositive else rawIsPositive
+        return if (signedPositive) magnitudeMa else -magnitudeMa
     }
 
     /**
@@ -148,6 +165,12 @@ object PowerCalculator {
     fun formatTemperature(tempCelsius: Double, unit: TemperatureUnit): Double = when (unit) {
         TemperatureUnit.CELSIUS -> tempCelsius
         TemperatureUnit.FAHRENHEIT -> (tempCelsius * 9.0 / 5.0) + 32.0
+    }
+
+    fun formatTemperatureWithUnit(tempCelsius: Double, unit: TemperatureUnit): String {
+        val converted = formatTemperature(tempCelsius, unit)
+        val suffix = if (unit == TemperatureUnit.CELSIUS) "°C" else "°F"
+        return String.format(Locale.US, "%.1f %s", converted, suffix)
     }
 }
 

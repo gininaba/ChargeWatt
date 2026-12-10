@@ -12,13 +12,18 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.aipos.chargewatt.MainActivity
 import com.aipos.chargewatt.R
+import com.aipos.chargewatt.domain.meter.PowerCalculator
 import com.aipos.chargewatt.domain.model.ChargingSpeedAlert
+import com.aipos.chargewatt.domain.model.TemperatureUnit
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
 interface SpeedAlertNotifier {
-    fun notify(alert: ChargingSpeedAlert)
+    fun notify(
+        alert: ChargingSpeedAlert,
+        temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
+    )
 }
 
 @Singleton
@@ -26,7 +31,10 @@ class AndroidSpeedAlertNotifier @Inject constructor(
     @param:ApplicationContext private val context: Context,
 ) : SpeedAlertNotifier {
 
-    override fun notify(alert: ChargingSpeedAlert) {
+    override fun notify(
+        alert: ChargingSpeedAlert,
+        temperatureUnit: TemperatureUnit,
+    ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(
                 context,
@@ -65,6 +73,23 @@ class AndroidSpeedAlertNotifier @Inject constructor(
                     R.string.alert_power_drop_body,
                     alert.currentWatts,
                     alert.peakWatts,
+                ),
+            )
+            is ChargingSpeedAlert.ChargeLimitReached -> Triple(
+                NOTIF_ID_CHARGE_LIMIT,
+                context.getString(R.string.alert_charge_limit_title),
+                context.getString(
+                    R.string.alert_charge_limit_body,
+                    alert.currentLevelPct,
+                    alert.targetLevelPct,
+                ),
+            )
+            is ChargingSpeedAlert.HighTemperatureWarning -> Triple(
+                NOTIF_ID_HIGH_TEMP,
+                context.getString(R.string.alert_high_temp_title),
+                context.getString(
+                    R.string.alert_high_temp_body,
+                    PowerCalculator.formatTemperatureWithUnit(alert.tempCelsius, temperatureUnit),
                 ),
             )
         }
@@ -107,6 +132,8 @@ class AndroidSpeedAlertNotifier @Inject constructor(
         const val NOTIF_ID_SLOW_CHARGE = 4301
         const val NOTIF_ID_TARGET_SPEED = 4302
         const val NOTIF_ID_POWER_DROP = 4303
+        const val NOTIF_ID_CHARGE_LIMIT = 4304
+        const val NOTIF_ID_HIGH_TEMP = 4305
     }
 }
 

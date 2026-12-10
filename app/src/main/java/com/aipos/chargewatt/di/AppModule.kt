@@ -63,7 +63,9 @@ object AppProvidesModule {
         context,
         ChargeWattDatabase::class.java,
         "chargewatt.db",
-    ).build()
+    )
+        .addMigrations(ChargeWattDatabase.MIGRATION_1_2)
+        .build()
 
     @Provides
     fun provideChargingSessionDao(database: ChargeWattDatabase): ChargingSessionDao =

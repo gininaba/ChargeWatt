@@ -18,7 +18,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -26,8 +25,12 @@ interface SessionRepository {
     fun observeSessions(): Flow<List<ChargingSessionSummary>>
     fun observeLifetimeStats(): Flow<LifetimeStats>
     fun observeSessionDetail(sessionId: Long): Flow<SessionDetailData?>
+    fun observeRecentChargerTags(): Flow<List<String>>
+    suspend fun updateSessionMetadata(sessionId: Long, chargerTag: String?, notes: String?)
     suspend fun deleteSession(sessionId: Long)
     suspend fun exportSessionToCsvUri(sessionId: Long): Result<Uri>
+    suspend fun exportAllSessionsSummaryCsvUri(): Result<Uri>
+    suspend fun exportFullJsonBackupUri(): Result<Uri>
 }
 
 @Singleton
@@ -61,6 +64,23 @@ class LocalSessionRepository @Inject constructor(
             }
         }
 
+    override fun observeRecentChargerTags(): Flow<List<String>> =
+        dao.observeRecentChargerTags()
+
+    override suspend fun updateSessionMetadata(
+        sessionId: Long,
+        chargerTag: String?,
+        notes: String?,
+    ) {
+        val cleanTag = chargerTag?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanNotes = notes?.trim()?.takeIf { it.isNotEmpty() }
+        dao.updateSessionMetadata(
+            sessionId = sessionId,
+            chargerTag = cleanTag,
+            notes = cleanNotes,
+        )
+    }
+
     override suspend fun deleteSession(sessionId: Long) {
         dao.deleteSessionById(sessionId)
     }
@@ -75,26 +95,45 @@ class LocalSessionRepository @Inject constructor(
                 val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
                 val file = File(exportDir, "chargewatt_session_${session.id}.csv")
 
-                val sb = StringBuilder()
-                sb.appendLine("timestamp_epoch_ms,elapsed_sec,watts,voltage_v,current_ma,temp_c,battery_pct")
-                val startMs = session.startTimeEpochMs
-                for (sample in samples) {
-                    val elapsedSec = ((sample.timestampEpochMs - startMs).coerceAtLeast(0L)) / 1000L
-                    sb.appendLine(
-                        String.format(
-                            Locale.US,
-                            "%d,%d,%.2f,%.3f,%.1f,%.1f,%d",
-                            sample.timestampEpochMs,
-                            elapsedSec,
-                            sample.watts,
-                            sample.voltageVolts,
-                            sample.currentMa,
-                            sample.tempCelsius,
-                            sample.levelPct,
-                        )
+                file.writeText(SessionCsvFormatter.format(session, samples))
+                FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    file,
+                )
+            }
+        }
+
+    override suspend fun exportAllSessionsSummaryCsvUri(): Result<Uri> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val sessions = dao.getAllSessions()
+                check(sessions.isNotEmpty()) { "No sessions available to export" }
+                val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
+                val file = File(exportDir, "chargewatt_all_sessions_summary.csv")
+                file.writeText(SessionCsvFormatter.formatAllSessionsSummary(sessions))
+                FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    file,
+                )
+            }
+        }
+
+    override suspend fun exportFullJsonBackupUri(): Result<Uri> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val sessions = dao.getAllSessions()
+                check(sessions.isNotEmpty()) { "No sessions available to export" }
+                val samplesBySession = dao.getAllSamples().groupBy { it.sessionId }
+                val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
+                val file = File(exportDir, "chargewatt_backup.json")
+                file.writeText(
+                    SessionCsvFormatter.formatFullJsonArchive(
+                        sessions = sessions,
+                        samplesBySession = samplesBySession,
                     )
-                }
-                file.writeText(sb.toString())
+                )
                 FileProvider.getUriForFile(
                     context,
                     "${context.packageName}.fileprovider",
@@ -116,6 +155,8 @@ internal fun ChargingSessionEntity.toSummary(): ChargingSessionSummary = Chargin
     accumulatedWh = accumulatedWh,
     plugSource = runCatching { PlugSource.valueOf(plugSourceName) }.getOrDefault(PlugSource.UNPLUGGED),
     isActive = isActive,
+    chargerTag = chargerTag,
+    notes = notes,
 )
 
 internal fun TelemetrySampleEntity.toPoint(): TelemetryPoint = TelemetryPoint(

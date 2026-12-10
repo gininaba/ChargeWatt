@@ -19,28 +19,37 @@ class ChargingAlertEvaluator {
         const val POWER_DROP_MAX_SOC_PCT = 80
         const val POWER_DROP_RATIO = 0.50
         const val MIN_PEAK_FOR_DROP_WATTS = 15.0
+        const val HIGH_TEMP_THRESHOLD_C = 42.0
+        const val HIGH_TEMP_SUSTAIN_MS = 10_000L
     }
 
     private var sessionPlugInMs: Long = 0L
     private var slowChargeFired: Boolean = false
     private var targetSpeedFired: Boolean = false
     private var powerDropFired: Boolean = false
+    private var chargeLimitFired: Boolean = false
+    private var highTempFired: Boolean = false
 
     private var belowSlowSinceMs: Long? = null
     private var aboveTargetSinceMs: Long? = null
     private var droppedSinceMs: Long? = null
+    private var highTempSinceMs: Long? = null
 
     private var lastSlowThreshold: Int = -1
     private var lastTargetThreshold: Int? = -1
+    private var lastChargeLimitTarget: Int? = -1
 
     fun reset() {
         sessionPlugInMs = 0L
         slowChargeFired = false
         targetSpeedFired = false
         powerDropFired = false
+        chargeLimitFired = false
+        highTempFired = false
         belowSlowSinceMs = null
         aboveTargetSinceMs = null
         droppedSinceMs = null
+        highTempSinceMs = null
     }
 
     fun evaluate(
@@ -51,6 +60,7 @@ class ChargingAlertEvaluator {
         smoothedWatts: Double,
         peakWatts: Double,
         prefs: UserPreferences,
+        tempCelsius: Double = 25.0,
     ): ChargingSpeedAlert? {
         if (!prefs.speedAlertsEnabled || !isCharging || isFull) {
             if (!isCharging || isFull) reset()
@@ -68,9 +78,43 @@ class ChargingAlertEvaluator {
             targetSpeedFired = false
             aboveTargetSinceMs = null
         }
+        if (lastChargeLimitTarget != prefs.chargeLimitTargetPct) {
+            lastChargeLimitTarget = prefs.chargeLimitTargetPct
+            chargeLimitFired = false
+        }
 
         if (sessionPlugInMs == 0L) {
             sessionPlugInMs = timestampEpochMs
+        }
+
+        // 0a. High Battery Temperature Warning (safety first — evaluated before warm-up)
+        if (prefs.highTempAlertEnabled && !highTempFired) {
+            if (tempCelsius >= HIGH_TEMP_THRESHOLD_C) {
+                val since = highTempSinceMs ?: timestampEpochMs.also { highTempSinceMs = it }
+                if (timestampEpochMs - since >= HIGH_TEMP_SUSTAIN_MS) {
+                    highTempFired = true
+                    return ChargingSpeedAlert.HighTemperatureWarning(
+                        tempCelsius = tempCelsius,
+                        thresholdCelsius = HIGH_TEMP_THRESHOLD_C,
+                        timestampEpochMs = timestampEpochMs,
+                    )
+                }
+            } else {
+                highTempSinceMs = null
+            }
+        } else if (!prefs.highTempAlertEnabled) {
+            highTempSinceMs = null
+        }
+
+        // 0b. Charge Limit Reminder (e.g. 80% / 85% / 90% battery longevity target)
+        val chargeLimitPct = prefs.chargeLimitTargetPct
+        if (chargeLimitPct != null && !chargeLimitFired && levelPercent >= chargeLimitPct) {
+            chargeLimitFired = true
+            return ChargingSpeedAlert.ChargeLimitReached(
+                currentLevelPct = levelPercent,
+                targetLevelPct = chargeLimitPct,
+                timestampEpochMs = timestampEpochMs,
+            )
         }
 
         // 1. Target Fast-Charge Speed Reached (evaluated immediately with short 3s sustain)

@@ -1,8 +1,11 @@
 package com.aipos.chargewatt.ui.history
 
-import androidx.compose.foundation.BorderStroke
+import android.content.ClipData
+import android.content.Intent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,37 +13,58 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -50,82 +74,274 @@ import com.aipos.chargewatt.domain.model.LifetimeStats
 import com.aipos.chargewatt.ui.meter.formatElapsed
 import com.aipos.chargewatt.ui.meter.plugSourceLabel
 import com.aipos.chargewatt.ui.theme.ChargeWattThemeExtras
+import kotlinx.coroutines.delay
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
 
 @Composable
 fun HistoryRoute(
+    snackbarHostState: SnackbarHostState,
+    isWideScreen: Boolean,
     onOpenSession: (Long) -> Unit,
+    onOpenComparison: (Long, Long) -> Unit,
     onNavigateToMeter: () -> Unit,
     modifier: Modifier = Modifier,
+    initialSelectedSessionId: Long? = null,
+    onConsumeInitialSelectedSession: () -> Unit = {},
     viewModel: HistoryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val resources = LocalResources.current
+
+    LaunchedEffect(initialSelectedSessionId) {
+        if (initialSelectedSessionId != null) {
+            viewModel.onEvent(HistoryEvent.SelectSession(initialSelectedSessionId))
+            onConsumeInitialSelectedSession()
+        }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.effects.collect { effect ->
+            when (effect) {
+                is HistoryEffect.ShareFile -> {
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = effect.mimeType
+                        putExtra(Intent.EXTRA_STREAM, effect.uri)
+                        clipData = ClipData.newRawUri("", effect.uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(
+                        Intent.createChooser(
+                            shareIntent,
+                            resources.getString(effect.chooserTitleRes),
+                        )
+                    )
+                }
+                is HistoryEffect.ShowMessage -> {
+                    snackbarHostState.showSnackbar(resources.getString(effect.messageRes))
+                }
+            }
+        }
+    }
+
     HistoryScreen(
         state = state,
+        isWideScreen = isWideScreen,
         onEvent = viewModel::onEvent,
         onOpenSession = onOpenSession,
+        onOpenComparison = { idA, idB ->
+            viewModel.onEvent(HistoryEvent.ToggleCompareMode)
+            onOpenComparison(idA, idB)
+        },
         onNavigateToMeter = onNavigateToMeter,
         modifier = modifier,
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HistoryScreen(
     state: HistoryUiState,
+    isWideScreen: Boolean,
     onEvent: (HistoryEvent) -> Unit,
     onOpenSession: (Long) -> Unit,
+    onOpenComparison: (Long, Long) -> Unit,
     onNavigateToMeter: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    var showExportMenu by remember { mutableStateOf(false) }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .statusBarsPadding(),
-    ) {
-        Text(
-            text = stringResource(R.string.history_title),
-            style = MaterialTheme.typography.headlineMedium,
-            color = colorScheme.onSurface,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+    Column(modifier = modifier.fillMaxSize()) {
+        TopAppBar(
+            title = {
+                Text(
+                    text = stringResource(R.string.history_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colorScheme.onSurface,
+                )
+            },
+            actions = {
+                if (state.sessions.size >= 2) {
+                    IconButton(onClick = { onEvent(HistoryEvent.ToggleCompareMode) }) {
+                        Icon(
+                            painter = painterResource(
+                                if (state.isCompareMode) R.drawable.ic_close else R.drawable.ic_compare,
+                            ),
+                            contentDescription = stringResource(
+                                if (state.isCompareMode) R.string.history_compare_exit else R.string.history_compare_action,
+                            ),
+                            tint = if (state.isCompareMode) colorScheme.primary else colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (state.sessions.isNotEmpty()) {
+                    Box {
+                        IconButton(onClick = { showExportMenu = true }) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_download),
+                                contentDescription = stringResource(R.string.history_export_menu),
+                                tint = colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showExportMenu,
+                            onDismissRequest = { showExportMenu = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(text = stringResource(R.string.history_export_all_csv)) },
+                                onClick = {
+                                    showExportMenu = false
+                                    onEvent(HistoryEvent.ExportAllSummaryCsv)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(text = stringResource(R.string.history_export_full_json)) },
+                                onClick = {
+                                    showExportMenu = false
+                                    onEvent(HistoryEvent.ExportFullJsonBackup)
+                                },
+                            )
+                        }
+                    }
+                }
+            },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = colorScheme.surface,
+            ),
         )
+
+        AnimatedVisibility(visible = state.isCompareMode) {
+            val selectedCount = state.compareSelectedIds.size
+            Surface(
+                color = colorScheme.secondaryContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = if (selectedCount == 2) {
+                            stringResource(R.string.history_compare_banner_ready)
+                        } else {
+                            stringResource(R.string.history_compare_banner_pick_two, selectedCount)
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colorScheme.onSecondaryContainer,
+                        modifier = Modifier.weight(1f),
+                    )
+                    FilledTonalButton(
+                        onClick = {
+                            if (state.compareSelectedIds.size == 2) {
+                                onOpenComparison(
+                                    state.compareSelectedIds[0],
+                                    state.compareSelectedIds[1],
+                                )
+                            }
+                        },
+                        enabled = selectedCount == 2,
+                    ) {
+                        Text(text = stringResource(R.string.history_compare_go))
+                    }
+                }
+            }
+        }
+
+        val contentModifier = Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+            .let { if (isWideScreen) it.navigationBarsPadding() else it }
 
         if (!state.isLoading && state.sessions.isEmpty()) {
             HistoryEmptyState(
                 onNavigateToMeter = onNavigateToMeter,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 24.dp),
+                modifier = contentModifier.padding(horizontal = 24.dp),
             )
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+        } else if (isWideScreen) {
+            // Adaptive Two-Pane List-Detail layout (>= 720dp)
+            Row(
+                modifier = contentModifier.padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                item(key = "lifetime_stats", contentType = "stats_header") {
-                    LifetimeStatsStrip(stats = state.stats)
-                    Spacer(modifier = Modifier.height(6.dp))
-                }
+                HistorySessionList(
+                    state = state,
+                    isTwoPane = true,
+                    onEvent = onEvent,
+                    onSessionClicked = { id ->
+                        if (state.isCompareMode) {
+                            onEvent(HistoryEvent.ToggleCompareSelection(id))
+                        } else {
+                            onEvent(HistoryEvent.SelectSession(id))
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(0.43f)
+                        .fillMaxHeight(),
+                )
 
-                items(
-                    items = state.sessions,
-                    key = { it.id },
-                    contentType = { "session_row" },
-                ) { session ->
-                    val onOpen = remember(session.id) { { onOpenSession(session.id) } }
-                    val onDelete = remember(session.id) { { onEvent(HistoryEvent.RequestDelete(session.id)) } }
-                    SessionHistoryItem(
-                        session = session,
-                        onClick = onOpen,
-                        onRequestDelete = onDelete,
-                    )
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = colorScheme.surfaceContainerLow,
+                    modifier = Modifier
+                        .weight(0.57f)
+                        .fillMaxHeight()
+                        .padding(bottom = 16.dp),
+                ) {
+                    val selectedDetail = state.selectedDetail
+                    if (selectedDetail != null) {
+                        SessionDetailPane(
+                            detail = selectedDetail,
+                            temperatureUnit = state.temperatureUnit,
+                            showBackButton = false,
+                            onNavigateBack = {},
+                            onOpenEditTag = { onEvent(HistoryEvent.OpenSelectedEditTagDialog) },
+                            onExportCsv = { onEvent(HistoryEvent.ExportSelectedCsv) },
+                            onRequestDelete = { onEvent(HistoryEvent.RequestDelete(selectedDetail.session.id)) },
+                            containerColor = colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        HistoryDetailPlaceholder(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(24.dp),
+                        )
+                    }
                 }
             }
+        } else {
+            HistorySessionList(
+                state = state,
+                isTwoPane = false,
+                onEvent = onEvent,
+                onSessionClicked = { id ->
+                    if (state.isCompareMode) {
+                        onEvent(HistoryEvent.ToggleCompareSelection(id))
+                    } else {
+                        onOpenSession(id)
+                    }
+                },
+                modifier = contentModifier,
+            )
         }
+    }
+
+    if (state.showEditTagDialog && state.selectedDetail != null) {
+        SessionTagDialog(
+            initialTag = state.selectedDetail.session.chargerTag,
+            initialNotes = state.selectedDetail.session.notes,
+            recentTags = state.recentChargerTags,
+            onDismiss = { onEvent(HistoryEvent.DismissSelectedEditTagDialog) },
+            onSave = { tag, notes ->
+                onEvent(HistoryEvent.SaveSelectedMetadata(chargerTag = tag, notes = notes))
+            },
+        )
     }
 
     if (state.pendingDeleteId != null) {
@@ -153,6 +369,90 @@ fun HistoryScreen(
 }
 
 @Composable
+private fun HistorySessionList(
+    state: HistoryUiState,
+    isTwoPane: Boolean,
+    onEvent: (HistoryEvent) -> Unit,
+    onSessionClicked: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(
+            start = if (isTwoPane) 0.dp else 16.dp,
+            end = if (isTwoPane) 0.dp else 16.dp,
+            top = 4.dp,
+            bottom = 24.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item(key = "lifetime_stats", contentType = "stats_header") {
+            LifetimeStatsStrip(stats = state.stats)
+            Spacer(modifier = Modifier.height(4.dp))
+        }
+
+        if (state.availableTags.size >= 2) {
+            item(key = "tag_filters", contentType = "tag_filter_bar") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilterChip(
+                        selected = state.selectedTagFilter == null,
+                        onClick = { onEvent(HistoryEvent.SelectTagFilter(null)) },
+                        label = {
+                            Text(
+                                text = stringResource(R.string.history_filter_all),
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        },
+                    )
+                    state.availableTags.forEach { tag ->
+                        FilterChip(
+                            selected = state.selectedTagFilter == tag,
+                            onClick = { onEvent(HistoryEvent.SelectTagFilter(tag)) },
+                            label = {
+                                Text(
+                                    text = tag,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        items(
+            items = state.visibleSessions,
+            key = { it.id },
+            contentType = { "session_row" },
+        ) { session ->
+            val onOpen = remember(session.id, state.isCompareMode) { { onSessionClicked(session.id) } }
+            val onDelete = remember(session.id) { { onEvent(HistoryEvent.RequestDelete(session.id)) } }
+            val compareIndex = if (state.isCompareMode) {
+                state.compareSelectedIds.indexOf(session.id)
+            } else {
+                -1
+            }
+            SessionHistoryItem(
+                session = session,
+                isSelected = (isTwoPane && !state.isCompareMode && session.id == state.selectedSessionId) ||
+                    compareIndex >= 0,
+                compareBadgeIndex = compareIndex,
+                isCompareMode = state.isCompareMode,
+                onClick = onOpen,
+                onRequestDelete = onDelete,
+            )
+        }
+    }
+}
+
+@Composable
 private fun LifetimeStatsStrip(
     stats: LifetimeStats,
 ) {
@@ -161,8 +461,7 @@ private fun LifetimeStatsStrip(
 
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.4f)),
+        color = colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -189,7 +488,7 @@ private fun LifetimeStatsStrip(
             }
 
             VerticalDivider(
-                color = colorScheme.outlineVariant.copy(alpha = 0.3f),
+                color = colorScheme.outlineVariant.copy(alpha = 0.4f),
                 modifier = Modifier.fillMaxHeight(),
             )
 
@@ -210,7 +509,7 @@ private fun LifetimeStatsStrip(
             }
 
             VerticalDivider(
-                color = colorScheme.outlineVariant.copy(alpha = 0.3f),
+                color = colorScheme.outlineVariant.copy(alpha = 0.4f),
                 modifier = Modifier.fillMaxHeight(),
             )
 
@@ -241,6 +540,9 @@ private fun LifetimeStatsStrip(
 @Composable
 private fun SessionHistoryItem(
     session: ChargingSessionSummary,
+    isSelected: Boolean,
+    compareBadgeIndex: Int,
+    isCompareMode: Boolean,
     onClick: () -> Unit,
     onRequestDelete: () -> Unit,
 ) {
@@ -250,10 +552,29 @@ private fun SessionHistoryItem(
         DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
             .format(Date(session.startTimeEpochMs))
     }
+    val liveElapsedSeconds by produceState(
+        initialValue = session.durationSecondsAt(System.currentTimeMillis()),
+        key1 = session.id,
+        key2 = session.isActive,
+        key3 = session.endTimeEpochMs,
+    ) {
+        value = session.durationSecondsAt(System.currentTimeMillis())
+        if (session.isActive) {
+            while (true) {
+                delay(1_000L)
+                value = session.durationSecondsAt(System.currentTimeMillis())
+            }
+        }
+    }
+    val containerColor = if (isSelected) {
+        colorScheme.secondaryContainer
+    } else {
+        colorScheme.surfaceContainerLow
+    }
 
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = colorScheme.surfaceContainerLow,
+        color = containerColor,
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
@@ -297,19 +618,80 @@ private fun SessionHistoryItem(
                         }
                     }
                     Text(
-                        text = "${plugSourceLabel(session.plugSource)} • ${formatElapsed(session.durationSeconds)}",
+                        text = stringResource(
+                            R.string.format_two_part_bullet,
+                            plugSourceLabel(session.plugSource),
+                            formatElapsed(liveElapsedSeconds),
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = colorScheme.onSurfaceVariant,
                     )
+                    if (!session.chargerTag.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(colorScheme.primaryContainer)
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_label),
+                                contentDescription = null,
+                                tint = colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(12.dp),
+                            )
+                            Text(
+                                text = session.chargerTag,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colorScheme.onPrimaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
 
-                IconButton(onClick = onRequestDelete) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_delete),
-                        contentDescription = stringResource(R.string.action_delete),
-                        tint = colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
-                    )
+                if (isCompareMode) {
+                    val badgeContainer = when (compareBadgeIndex) {
+                        0 -> colorScheme.primary
+                        1 -> colorScheme.tertiary
+                        else -> colorScheme.surfaceContainerHighest
+                    }
+                    val badgeContent = when (compareBadgeIndex) {
+                        0 -> colorScheme.onPrimary
+                        1 -> colorScheme.onTertiary
+                        else -> colorScheme.onSurfaceVariant
+                    }
+                    val badgeLabel = when (compareBadgeIndex) {
+                        0 -> stringResource(R.string.comparison_badge_a)
+                        1 -> stringResource(R.string.comparison_badge_b)
+                        else -> ""
+                    }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .padding(end = 8.dp)
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(badgeContainer),
+                    ) {
+                        Text(
+                            text = badgeLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = badgeContent,
+                        )
+                    }
+                } else {
+                    IconButton(onClick = onRequestDelete) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_delete),
+                            contentDescription = stringResource(R.string.action_delete),
+                            tint = colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
             }
 
@@ -351,6 +733,39 @@ private fun SessionHistoryItem(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun HistoryDetailPlaceholder(
+    modifier: Modifier = Modifier,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_history_outlined),
+            contentDescription = null,
+            tint = colorScheme.primary,
+            modifier = Modifier.size(32.dp),
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = stringResource(R.string.history_detail_placeholder_title),
+            style = MaterialTheme.typography.titleMedium,
+            color = colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = stringResource(R.string.history_detail_placeholder_body),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -402,4 +817,3 @@ private fun HistoryEmptyState(
         }
     }
 }
-

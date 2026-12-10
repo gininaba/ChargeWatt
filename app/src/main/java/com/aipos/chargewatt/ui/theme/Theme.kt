@@ -12,6 +12,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -92,16 +93,19 @@ val ChargeWattDarkColorScheme = darkColorScheme(
     scrim = DarkScrim,
 )
 
+// M3 Expressive shape scale (md.sys.shape.corner)
 val ChargeWattShapes = Shapes(
     extraSmall = RoundedCornerShape(4.dp),
     small = RoundedCornerShape(8.dp),
     medium = RoundedCornerShape(12.dp),
     large = RoundedCornerShape(16.dp),
-    extraLarge = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
+private val DefaultMonoTypography = MonoTypography()
+
 val LocalExtendedColors = staticCompositionLocalOf { LightExtendedColors }
-val LocalMonoTypography = staticCompositionLocalOf { MonoTypography() }
+val LocalMonoTypography = staticCompositionLocalOf { DefaultMonoTypography }
 
 object ChargeWattThemeExtras {
     val extendedColors: ExtendedColors
@@ -118,24 +122,25 @@ object ChargeWattThemeExtras {
 @Composable
 fun ChargeWattTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = false,
+    dynamicColor: Boolean = true,
     content: @Composable () -> Unit,
 ) {
+    val context = LocalContext.current
     val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
         darkTheme -> ChargeWattDarkColorScheme
         else -> ChargeWattLightColorScheme
     }
 
-    val extendedColors = if (darkTheme) DarkExtendedColors else LightExtendedColors
-    val monoTypography = MonoTypography()
+    val extendedColors = remember(darkTheme, colorScheme) {
+        resolveExtendedColors(darkTheme = darkTheme, colorScheme = colorScheme)
+    }
 
     CompositionLocalProvider(
         LocalExtendedColors provides extendedColors,
-        LocalMonoTypography provides monoTypography,
+        LocalMonoTypography provides DefaultMonoTypography,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

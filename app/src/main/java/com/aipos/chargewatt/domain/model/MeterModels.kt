@@ -135,12 +135,26 @@ sealed interface ChargingSpeedAlert {
         val peakWatts: Double,
         override val timestampEpochMs: Long,
     ) : ChargingSpeedAlert
+
+    @Immutable
+    data class ChargeLimitReached(
+        val currentLevelPct: Int,
+        val targetLevelPct: Int,
+        override val timestampEpochMs: Long,
+    ) : ChargingSpeedAlert
+
+    @Immutable
+    data class HighTemperatureWarning(
+        val tempCelsius: Double,
+        val thresholdCelsius: Double,
+        override val timestampEpochMs: Long,
+    ) : ChargingSpeedAlert
 }
 
 @Immutable
 data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val useDynamicColor: Boolean = false,
+    val useDynamicColor: Boolean = true,
     val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
     val defaultScale: GaugeScale = GaugeScale.SCALE_60,
     val autoScale: Boolean = true,
@@ -149,11 +163,15 @@ data class UserPreferences(
     val currentUnitMode: CurrentUnitMode = CurrentUnitMode.AUTO,
     val invertPolarity: Boolean = false,
     val autoStopOnUnplug: Boolean = true,
+    val autoStartOnPlugIn: Boolean = false,
+    val discardShortSessions: Boolean = true,
     val designCapacityMah: Int? = null,
     val speedAlertsEnabled: Boolean = false,
     val slowChargeThresholdWatts: Int = 10,
     val targetSpeedThresholdWatts: Int? = 30,
     val speedDropAlertEnabled: Boolean = true,
+    val chargeLimitTargetPct: Int? = null,
+    val highTempAlertEnabled: Boolean = true,
 ) {
     val cellMultiplier: Int
         get() = if (dualCellMode) 2 else 1
@@ -172,12 +190,16 @@ data class ChargingSessionSummary(
     val accumulatedWh: Double,
     val plugSource: PlugSource,
     val isActive: Boolean,
+    val chargerTag: String? = null,
+    val notes: String? = null,
 ) {
     val durationSeconds: Long
-        get() {
-            val end = endTimeEpochMs ?: System.currentTimeMillis()
-            return ((end - startTimeEpochMs).coerceAtLeast(0L)) / 1000L
-        }
+        get() = durationSecondsAt(endTimeEpochMs ?: startTimeEpochMs)
+
+    fun durationSecondsAt(nowEpochMs: Long): Long {
+        val end = endTimeEpochMs ?: nowEpochMs
+        return ((end - startTimeEpochMs).coerceAtLeast(0L)) / 1000L
+    }
 }
 
 @Immutable

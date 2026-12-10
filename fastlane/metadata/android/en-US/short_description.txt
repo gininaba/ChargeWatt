@@ -1,0 +1,1 @@
+Real-time charging wattage meter, session logger, and charger comparator

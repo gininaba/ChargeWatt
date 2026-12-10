@@ -8,7 +8,7 @@ This guide covers local toolchain requirements, Gradle commands, test suites, an
 
 | Component | Version | Notes |
 |---|---|---|
-| Gradle Wrapper | `9.6.0` | Daemon JVM configured via `gradle/gradle-daemon-jvm.properties` |
+| Gradle Wrapper | `9.6.0` | Compatible with OpenJDK 17–25 (no Foojay daemon pin for offline F-Droid builds) |
 | Android Gradle Plugin | `9.5.3` | Uses AGP 9 built-in Kotlin (do not apply `org.jetbrains.kotlin.android`) |
 | Kotlin | `2.2.10` | K2 compiler with `org.jetbrains.kotlin.plugin.compose` |
 | KSP | `2.2.10-2.0.2` | Used for Room and Hilt code generation (`android.disallowKotlinSourceSets=false` in `gradle.properties`) |
@@ -29,8 +29,11 @@ This guide covers local toolchain requirements, Gradle commands, test suites, an
 # Build debug APK (app/build/outputs/apk/debug/app-debug.apk)
 ./gradlew assembleDebug
 
+# Build R8-optimized release APK (copy keystore.properties.example -> keystore.properties to sign locally)
+./gradlew assembleRelease
+
 # Full local verification pass
-./gradlew testDebugUnitTest lintDebug assembleDebug --no-daemon
+./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease --no-daemon
 
 # Install and launch on a connected device via ADB
 adb install -r app/build/outputs/apk/debug/app-debug.apk
@@ -45,10 +48,15 @@ Unit tests run on the JVM with `kotlinx-coroutines-test` (`StandardTestDispatche
 
 | Test File | Tests | Scope |
 |---|---|---|
-| `PowerCalculatorTest.kt` | 9 | `µA`/`mA` auto-detection, polarity alignment, single vs. dual-cell `2×` wattage, trapezoidal `Wh` integration, thermal/phase classification, auto-scale stepping, capacity & time-to-full estimation, `°C`/`°F` conversion |
-| `ChargingAlertEvaluatorTest.kt` | 5 | 15s plug-in warm-up, 10s slow-charge sustain, 85% CV-taper suppression, 3s target-speed milestone, 50% mid-charge power-drop rule, unplug session reset |
-| `MeterViewModelTest.kt` | 3 | Manual scale override, `Reset Peak` repository call & snackbar effect, `Record Session` start/stop Foreground Service effects |
-| `HistoryViewModelTest.kt` | 1 | Session loading and two-step delete dialog confirmation |
+| `PowerCalculatorTest.kt` | 13 | `µA`/`mA` auto-detection & sticky trickle latching, raw-sign polarity & weak-port net-drain math, single vs. dual-cell `2×` wattage, trapezoidal `Wh` integration, thermal/phase classification, auto-scale stepping, capacity & time-to-full estimation, `°C`/`°F` conversion |
+| `ChargingAlertEvaluatorTest.kt` | 7 | 15s plug-in warm-up, 10s slow-charge sustain, 85% CV-taper suppression, 3s target-speed milestone, 50% mid-charge power-drop rule, unplug session reset, Charge Limit reminder (`80%`/`85%`), and 10s sustained High Battery Temperature warning (`>= 42 °C`) |
+| `DefaultMeterRepositoryTest.kt` | 6 | Non-reading trigger deduplication (prefs & peak reset), sticky `µA` latch across stream, weak-port net-drain `Wh` exclusion, 3s sample persistence preserving charger tags & `AutoStoppedOnUnplug`, `< 15s` short-unplug auto-discard vs manual stop preservation, and `stopRecordingIfSession` pre-delete safety |
+| `LocalSessionRepositoryTest.kt` | 3 | UTF-8 CSV header & elapsed time formatting with `charger_tag` & `notes`, RFC-4180 escaping, all-sessions benchmark summary CSV, and full `kotlinx.serialization` JSON backup archive |
+| `MeterViewModelTest.kt` | 6 | Manual scale override & Settings scale re-sync, `Reset Peak` repository call & snackbar effect, `Record Session` start/stop Foreground Service effects, `AutoStoppedOnUnplug` snackbar, foreground auto-start on plug-in, and `DiscardedShortSession` snackbar |
+| `HistoryViewModelTest.kt` | 3 | Session loading, active-session stop-before-delete confirmation, charger tag filter chips & toggle-off, and Side-by-Side Compare mode 2-session selection |
+| `SessionDetailViewModelTest.kt` | 3 | Opening/saving charger tag & notes metadata, active-session stop-before-delete confirmation navigation, CSV export effect handling |
+| `SessionComparisonViewModelTest.kt` | 1 | Side-by-side dual-session loading from `SavedStateHandle` and Power/Temperature metric toggle |
+| `ChargeWattDatabaseTest.kt` *(androidTest)* | 3 | Room `MIGRATION_1_2` on v1 SQLite database, `updateSessionTelemetry` preserving `chargerTag`/`notes`, cascade sample deletion & `observeRecentChargerTags` |
 
 ---
 

@@ -13,11 +13,12 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Android-API%2028--37-216A5E?style=flat-square" alt="Android API 28-37" />
-  <img src="https://img.shields.io/badge/Kotlin-2.2.10-4B645E?style=flat-square" alt="Kotlin 2.2.10" />
-  <img src="https://img.shields.io/badge/Jetpack%20Compose-Material%203-0B5C51?style=flat-square" alt="Jetpack Compose Material 3" />
-  <img src="https://img.shields.io/badge/AGP-9.5.3-2A3532?style=flat-square" alt="AGP 9.5.3" />
-  <img src="https://img.shields.io/badge/Unit%20Tests-18%20Passing-1B7A43?style=flat-square" alt="Unit Tests 18 Passing" />
+  <img src="https://img.shields.io/badge/Android-API%2028--37-2456C6?style=flat-square" alt="Android API 28-37" />
+  <img src="https://img.shields.io/badge/Kotlin-2.2.10-3E5C9A?style=flat-square" alt="Kotlin 2.2.10" />
+  <img src="https://img.shields.io/badge/Jetpack%20Compose-Material%203-1D46A8?style=flat-square" alt="Jetpack Compose Material 3" />
+  <img src="https://img.shields.io/badge/AGP-9.5.3-303541?style=flat-square" alt="AGP 9.5.3" />
+  <img src="https://img.shields.io/badge/Unit%20Tests-42%20Passing-146C2E?style=flat-square" alt="Unit Tests 42 Passing" />
+  <img src="https://img.shields.io/badge/License-GPLv3-7A5900?style=flat-square" alt="License GPL-3.0" />
 </p>
 
 <p align="center">
@@ -42,13 +43,13 @@ You can lock your screen while recording a charging session, export time-series 
 
 | Area | What 電荷Watt Does |
 |---|---|
-| **Live Analog Meter** | Custom Compose `Canvas` `240°` galvanometer gauge with `30W / 60W / 120W` scales, top-20% copper Turbo Zone, Peak Hold marker, damped needle physics, and reduced-motion fallback. |
-| **Electrical Telemetry** | Tabular `Fira Code` readouts for Power (`W`), Voltage (`Vbat` or `Vbus` where kernel SELinux exposes it), Current (`mA` / `A` + interactive 60-second sparkline sheet), Battery Temperature (`°C` / `°F` + thermal range sheet), Session Energy (`Wh`), and Time to Full. |
-| **Lock-Screen Recording** | `ChargingSessionService` (`FOREGROUND_SERVICE_SPECIAL_USE`) keeps sampling and persists 3-second telemetry points to Room while the screen stays off, with a silent live notification and one-tap Stop action. |
-| **Session History & CSV** | Lifetime aggregate stats, recorded session list, dual-axis Wattage & Temperature curve chart, and UTF-8 CSV export via Android `FileProvider` ShareSheet. |
+| **Live Analog Meter** | Custom Compose `Canvas` `240°` galvanometer gauge with Material 3 `30W / 60W / 120W` segmented scales, Dynamic-Color-harmonized Turbo Zone, Peak Hold marker, M3 Expressive spring needle physics, shape-morphing Record CTA, and reduced-motion fallback. |
+| **Electrical Telemetry** | Tabular `Fira Code` readouts for Power (`W`), Voltage (`Vbat` or `Vbus` where kernel SELinux exposes it), Current (`mA` / `A` + interactive scrubbable 60-second sparkline sheet with Y/X axes), Battery Temperature (`°C` / `°F` + thermal range sheet), Session Energy (`Wh`), and Time to Full. |
+| **Lock-Screen Recording, QS Tile & Home Widget** | `ChargingSessionService` (`FOREGROUND_SERVICE_SPECIAL_USE`, `START_NOT_STICKY`) keeps sampling and persists 3-second telemetry points to Room while the screen stays off, with optional foreground **auto-record on plug-in**, accidental `< 15s` short-unplug auto-discard, a **Quick Settings Tile**, and a **Material You Jetpack Glance home-screen widget** (`SizeMode.Exact`, Dynamic Color, FGS-safe toggle). |
+| **Session History, Comparison & Bulk Export** | Lifetime aggregate stats, live-ticking active session timers, charger/cable tagging with filter chips, **Side-by-Side Charger Comparison Mode** (overlay Power/Temperature curves with touch-to-scrub `Δ` deltas and benchmark table), RFC-4180 per-session CSV (with `charger_tag` & `notes`), all-sessions benchmark summary CSV, and full JSON archive backup export. |
 | **Battery Health** | Live hardware condition, chemistry, Android 14+ kernel cycle count, remaining charge counter (`mAh`), estimated full capacity vs. user-configured design capacity, and thermal/voltage guidance. |
-| **Charging Speed Alerts** | Configurable Slow Charge warnings (with 15s plug-in warm-up and CV-taper suppression above 85% SoC), Fast-Charge wattage milestones, and mid-charge power-drop alerts delivered via both an in-app banner and a dedicated notification channel. |
-| **Hardware Calibration** | Dual-Cell Series (`2×`) multiplier for 65W–120W phones, manual `µA` / `mA` unit override, current polarity inversion, configurable `250 ms / 500 ms / 1000 ms` polling, and Light/Dark + optional Material You Dynamic Color themes. |
+| **Charging Alerts & Safety Limits** | Configurable Slow Charge warnings (15s warm-up + CV-taper suppression above 85% SoC), Fast-Charge wattage milestones, mid-charge power-drop alerts, **Charge Limit Reminders (`80% / 85% / 90%`)**, and **High Battery Temperature Alerts (`>= 42 °C` sustained 10s)** delivered via both in-app banner and notification channel. |
+| **Hardware Calibration & Adaptive UI** | Dual-Cell Series (`2×`) multiplier for 65W–120W phones, manual `µA` / `mA` unit override, current polarity inversion, configurable `250 ms / 500 ms / 1000 ms` polling, Material You Dynamic Color (default ON on Android 12+) + **Cobalt Volt & Solar Amber** fallback, and adaptive two-pane History/Detail & wide Meter layouts (`>= 720dp`). |
 
 ---
 
@@ -66,7 +67,7 @@ You can lock your screen while recording a charging session, export time-series 
 git clone https://github.com/gininaba/ChargeWatt.git
 cd ChargeWatt
 
-# Run all 18 JVM unit tests, Android Lint, and build the debug APK
+# Run all 42 JVM unit tests, Android Lint, and build the debug APK
 ./gradlew testDebugUnitTest lintDebug assembleDebug
 ```
 
@@ -119,11 +120,12 @@ app/src/main/java/com/aipos/chargewatt/
 ├── service/            # Foreground recording service & speed alert notifier
 └── ui/
     ├── health/         # Battery health diagnostics screen & ViewModel
-    ├── history/        # Session list, detail dual-curve chart & ViewModels
+    ├── history/        # Session list, detail & side-by-side comparison charts & ViewModels
     ├── meter/          # AnalogWattageGauge Canvas, detail sheets, MeterScreen
     ├── navigation/     # @Serializable type-safe routes & adaptive shell
     ├── settings/       # Calibration, alerts, appearance preferences screen
-    └── theme/          # Exact Light/Dark ColorScheme, offline typography, shapes
+    ├── theme/          # Exact Light/Dark ColorScheme, offline typography, shapes
+    └── widget/         # Jetpack Glance Material You home-screen widget & actions
 ```
 
 ---
@@ -136,12 +138,24 @@ app/src/main/java/com/aipos/chargewatt/
 | [Telemetry & Calibration](docs/TELEMETRY_AND_CALIBRATION.md) | `BatteryManager` internals, `Vbat` vs. `Vbus`, `µA`/`mA` normalization, Dual-Cell `2×` scaling, energy integration math, and CSV format. |
 | [Charging Speed Alerts](docs/CHARGING_SPEED_ALERTS.md) | Alert state machine, warm-up and hysteresis timings, CV-taper protection, notification channels, and runtime permissions. |
 | [Design System](docs/DESIGN_SYSTEM.md) | Light & Dark Material 3 token tables, offline font stack (`Red Hat Text`, `Radio Canada Big`, `Fira Code`), Canvas gauge geometry, and adaptive launcher icons. |
-| [Development & Testing](docs/DEVELOPMENT_AND_TESTING.md) | Toolchain setup, Gradle commands, Turbine ViewModel tests, Room schema rules, and Compose code standards. |
+| [Development & Testing](docs/DEVELOPMENT_AND_TESTING.md) | Toolchain setup, Gradle commands, release signing, Turbine ViewModel tests, Room schema rules, and Compose code standards. |
+| [Wireless Debugging & Install](docs/WIRELESS_DEBUGGING_AND_INSTALL.md) | Step-by-step Wi-Fi ADB pairing, installation, and live logcat troubleshooting. |
 | [Contributing](CONTRIBUTING.md) | Branch workflow, commit format, and pre-PR verification checklist. |
+
+---
+
+## Support Development
+
+電荷Watt is 100% free, open-source, offline, and ad-free. If it helps you test chargers and cables, you can support ongoing development:
+
+- [GitHub Sponsors](https://github.com/sponsors/gininaba/)
+- [Buy Me a Coffee](https://buymeacoffee.com/gininaba2)
 
 ---
 
 ## License
 
-Copyright © 2026 gininaba. See repository settings for licensing details.
+Copyright © 2026 gininaba.
+
+This program is free software: you can redistribute it and/or modify it under the terms of the **GNU General Public License v3.0** (or later) as published by the Free Software Foundation. See [LICENSE](LICENSE) for full details.
 

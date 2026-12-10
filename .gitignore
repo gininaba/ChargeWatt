@@ -1,5 +1,6 @@
 *.iml
 .gradle/
+.kotlin/
 **/build/
 /build/
 /local.properties
@@ -8,6 +9,17 @@ local.properties
 /.vscode/
 .DS_Store
 **/.DS_Store
+Thumbs.db
 /captures
 .externalNativeBuild
 .cxx
+keystore.properties
+*.jks
+*.keystore
+*.p12
+*.bak
+*.apk
+*.aab
+*.hprof
+*.log
+logo and samples/

@@ -49,6 +49,64 @@ class PowerCalculatorTest {
     }
 
     @Test
+    fun normalizeCurrentMa_stickyAutoMicroampLatchPreventsTrickleSpike() {
+        val unlatched = PowerCalculator.normalizeCurrentMa(
+            rawCurrent = 8_500L,
+            isCharging = true,
+            isFull = false,
+            unitMode = CurrentUnitMode.AUTO,
+            invertPolarity = false,
+            autoMicroampLatch = false,
+        )
+        val latched = PowerCalculator.normalizeCurrentMa(
+            rawCurrent = 8_500L,
+            isCharging = true,
+            isFull = false,
+            unitMode = CurrentUnitMode.AUTO,
+            invertPolarity = false,
+            autoMicroampLatch = true,
+        )
+        assertEquals(8500.0, unlatched, 0.01)
+        assertEquals(8.5, latched, 0.01)
+    }
+
+    @Test
+    fun normalizeCurrentMa_fullBatteryLowCurrentTreatedAsMicroamps() {
+        val result = PowerCalculator.normalizeCurrentMa(
+            rawCurrent = 4_500L,
+            isCharging = false,
+            isFull = true,
+            unitMode = CurrentUnitMode.AUTO,
+            invertPolarity = false,
+        )
+        assertEquals(4.5, result, 0.01)
+    }
+
+    @Test
+    fun normalizeCurrentMa_preservesNegativeNetDrainWhilePluggedIn() {
+        val result = PowerCalculator.normalizeCurrentMa(
+            rawCurrent = -350_000L,
+            isCharging = true,
+            isFull = false,
+            unitMode = CurrentUnitMode.AUTO,
+            invertPolarity = false,
+        )
+        assertEquals(-350.0, result, 0.01)
+    }
+
+    @Test
+    fun normalizeCurrentMa_invertPolarityFlipsNegativeChargingKernelToPositive() {
+        val result = PowerCalculator.normalizeCurrentMa(
+            rawCurrent = -2_400_000L,
+            isCharging = true,
+            isFull = false,
+            unitMode = CurrentUnitMode.AUTO,
+            invertPolarity = true,
+        )
+        assertEquals(2400.0, result, 0.01)
+    }
+
+    @Test
     fun computeWatts_scalesCorrectlyForSingleAndDualCell() {
         val singleCell = PowerCalculator.computeWatts(
             voltageVolts = 4.30,

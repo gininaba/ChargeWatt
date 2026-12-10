@@ -95,5 +95,51 @@ class ChargingAlertEvaluatorTest {
                 is ChargingSpeedAlert.TargetSpeedReached
         )
     }
+
+    @Test
+    fun chargeLimitAlert_firesOnceWhenTargetPercentReached_andResetsWhenTargetChanges() {
+        val evaluator = ChargingAlertEvaluator()
+        val t0 = 1_000_000L
+        val prefs80 = enabledPrefs.copy(
+            targetSpeedThresholdWatts = null,
+            chargeLimitTargetPct = 80,
+        )
+
+        assertNull(evaluator.evaluate(t0, true, false, 79, 25.0, 25.0, prefs80))
+        val alert80 = evaluator.evaluate(t0 + 1_000L, true, false, 80, 25.0, 25.0, prefs80)
+        assertTrue(alert80 is ChargingSpeedAlert.ChargeLimitReached)
+
+        // Does not repeat at 81%
+        assertNull(evaluator.evaluate(t0 + 2_000L, true, false, 81, 25.0, 25.0, prefs80))
+
+        // Raising target to 85% arms alert again for 85%
+        val prefs85 = prefs80.copy(chargeLimitTargetPct = 85)
+        assertNull(evaluator.evaluate(t0 + 3_000L, true, false, 84, 25.0, 25.0, prefs85))
+        val alert85 = evaluator.evaluate(t0 + 4_000L, true, false, 85, 25.0, 25.0, prefs85)
+        assertTrue(alert85 is ChargingSpeedAlert.ChargeLimitReached)
+    }
+
+    @Test
+    fun highTempAlert_requires10SecondsSustainedAbove42C_andFiresOnce() {
+        val evaluator = ChargingAlertEvaluator()
+        val t0 = 1_000_000L
+        val prefsTemp = enabledPrefs.copy(
+            targetSpeedThresholdWatts = null,
+            highTempAlertEnabled = true,
+        )
+
+        // Brief spike below 10s resets if temperature cools
+        assertNull(evaluator.evaluate(t0, true, false, 50, 25.0, 25.0, prefsTemp, tempCelsius = 43.0))
+        assertNull(evaluator.evaluate(t0 + 5_000L, true, false, 50, 25.0, 25.0, prefsTemp, tempCelsius = 40.5))
+
+        // Sustained >= 42.0°C for 10s triggers warning
+        assertNull(evaluator.evaluate(t0 + 6_000L, true, false, 50, 25.0, 25.0, prefsTemp, tempCelsius = 42.2))
+        assertNull(evaluator.evaluate(t0 + 15_000L, true, false, 50, 25.0, 25.0, prefsTemp, tempCelsius = 42.5))
+        val alert = evaluator.evaluate(t0 + 16_500L, true, false, 50, 25.0, 25.0, prefsTemp, tempCelsius = 42.6)
+        assertTrue(alert is ChargingSpeedAlert.HighTemperatureWarning)
+
+        // Fires once per charging session
+        assertNull(evaluator.evaluate(t0 + 30_000L, true, false, 50, 25.0, 25.0, prefsTemp, tempCelsius = 43.0))
+    }
 }
 

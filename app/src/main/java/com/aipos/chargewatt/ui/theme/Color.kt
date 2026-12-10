@@ -1,91 +1,92 @@
 package com.aipos.chargewatt.ui.theme
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
-// Semantic Status Colors
-val LightSuccess = Color(0xFF1B7A43)
+// Semantic Status Colors (harmonized for standard & dynamic Material You themes)
+val LightSuccess = Color(0xFF146C2E)
 val LightOnSuccess = Color(0xFFFFFFFF)
-val LightWarning = Color(0xFF914D00)
-val LightOnWarning = Color(0xFFFFF7F4)
+val LightWarning = Color(0xFF8A5000)
+val LightOnWarning = Color(0xFFFFFFFF)
 
 val DarkSuccess = Color(0xFF6DD58C)
-val DarkOnSuccess = Color(0xFF00391B)
-val DarkWarning = Color(0xFFFFA85D)
-val DarkOnWarning = Color(0xFF592D00)
+val DarkOnSuccess = Color(0xFF003915)
+val DarkWarning = Color(0xFFFFB77C)
+val DarkOnWarning = Color(0xFF4A2800)
 
-// Light Palette (Exact tokens from live_charging_dashboard.html)
-val LightPrimary = Color(0xFF216A5E)
-val LightOnPrimary = Color(0xFFE3FFF7)
-val LightPrimaryContainer = Color(0xFFAAF0E1)
-val LightOnPrimaryContainer = Color(0xFF0B5C51)
-val LightSecondary = Color(0xFF4B645E)
-val LightOnSecondary = Color(0xFFE3FFF7)
-val LightSecondaryContainer = Color(0xFFCDE8E1)
-val LightOnSecondaryContainer = Color(0xFF3E5751)
-val LightTertiary = Color(0xFF914D00)
-val LightOnTertiary = Color(0xFFFFF7F4)
-val LightTertiaryContainer = Color(0xFFFE932C)
-val LightOnTertiaryContainer = Color(0xFF4A2500)
-val LightError = Color(0xFFA83836)
-val LightOnError = Color(0xFFFFF7F6)
-val LightErrorContainer = Color(0xFFFA746F)
-val LightOnErrorContainer = Color(0xFF6E0A12)
-val LightBackground = Color(0xFFF6FAF8)
-val LightOnBackground = Color(0xFF2A3532)
-val LightSurface = Color(0xFFF6FAF8)
-val LightSurfaceDim = Color(0xFFD1DDD8)
-val LightSurfaceBright = Color(0xFFF6FAF8)
+// Material 3 Expressive Brand Palette — Cobalt Volt & Solar Amber (Light)
+val LightPrimary = Color(0xFF2456C6)
+val LightOnPrimary = Color(0xFFFFFFFF)
+val LightPrimaryContainer = Color(0xFFDCE2FF)
+val LightOnPrimaryContainer = Color(0xFF001945)
+val LightSecondary = Color(0xFF535E78)
+val LightOnSecondary = Color(0xFFFFFFFF)
+val LightSecondaryContainer = Color(0xFFD8E2FF)
+val LightOnSecondaryContainer = Color(0xFF101B32)
+val LightTertiary = Color(0xFF7A5900)
+val LightOnTertiary = Color(0xFFFFFFFF)
+val LightTertiaryContainer = Color(0xFFFFDEA0)
+val LightOnTertiaryContainer = Color(0xFF261900)
+val LightError = Color(0xFFBA1A1A)
+val LightOnError = Color(0xFFFFFFFF)
+val LightErrorContainer = Color(0xFFFFDAD6)
+val LightOnErrorContainer = Color(0xFF410002)
+val LightBackground = Color(0xFFF8F9FF)
+val LightOnBackground = Color(0xFF191C24)
+val LightSurface = Color(0xFFF8F9FF)
+val LightSurfaceDim = Color(0xFFD8DAE4)
+val LightSurfaceBright = Color(0xFFF8F9FF)
 val LightSurfaceContainerLowest = Color(0xFFFFFFFF)
-val LightSurfaceContainerLow = Color(0xFFEEF5F2)
-val LightSurfaceContainer = Color(0xFFE7F0EC)
-val LightSurfaceContainerHigh = Color(0xFFE1EAE6)
-val LightSurfaceContainerHighest = Color(0xFFDAE5E1)
-val LightOnSurface = Color(0xFF2A3532)
-val LightSurfaceVariant = Color(0xFFDAE5E1)
-val LightOnSurfaceVariant = Color(0xFF57615E)
-val LightOutline = Color(0xFF727D7A)
-val LightOutlineVariant = Color(0xFFA9B4B1)
-val LightInverseSurface = Color(0xFF0A0F0E)
-val LightInverseOnSurface = Color(0xFF999E9C)
-val LightInversePrimary = Color(0xFFB8FFEF)
+val LightSurfaceContainerLow = Color(0xFFF1F3FC)
+val LightSurfaceContainer = Color(0xFFEBEEF7)
+val LightSurfaceContainerHigh = Color(0xFFE5E8F1)
+val LightSurfaceContainerHighest = Color(0xFFDFE2EC)
+val LightOnSurface = Color(0xFF191C24)
+val LightSurfaceVariant = Color(0xFFE1E2EC)
+val LightOnSurfaceVariant = Color(0xFF44474F)
+val LightOutline = Color(0xFF747780)
+val LightOutlineVariant = Color(0xFFC4C6D0)
+val LightInverseSurface = Color(0xFF2E3039)
+val LightInverseOnSurface = Color(0xFFF0F0FA)
+val LightInversePrimary = Color(0xFFB3C5FF)
 val LightScrim = Color(0xFF000000)
 
-// Dark Palette (Exact tokens from live_charging_dashboard.html)
-val DarkPrimary = Color(0xFF9DD1C5)
-val DarkOnPrimary = Color(0xFF114840)
-val DarkPrimaryContainer = Color(0xFF285B52)
-val DarkOnPrimaryContainer = Color(0xFFB9EEE2)
-val DarkSecondary = Color(0xFFB1CCC5)
-val DarkOnSecondary = Color(0xFF2C4540)
-val DarkSecondaryContainer = Color(0xFF27403B)
-val DarkOnSecondaryContainer = Color(0xFFAAC5BE)
-val DarkTertiary = Color(0xFFFFA85D)
-val DarkOnTertiary = Color(0xFF592D00)
-val DarkTertiaryContainer = Color(0xFFFE932C)
-val DarkOnTertiaryContainer = Color(0xFF4A2500)
-val DarkError = Color(0xFFFA746F)
-val DarkOnError = Color(0xFF490006)
-val DarkErrorContainer = Color(0xFF871F21)
-val DarkOnErrorContainer = Color(0xFFFF9993)
-val DarkBackground = Color(0xFF0A0F0E)
-val DarkOnBackground = Color(0xFFDDE8E4)
-val DarkSurface = Color(0xFF0A0F0E)
-val DarkSurfaceDim = Color(0xFF0A0F0E)
-val DarkSurfaceBright = Color(0xFF242E2C)
-val DarkSurfaceContainerLowest = Color(0xFF000000)
-val DarkSurfaceContainerLow = Color(0xFF0E1513)
-val DarkSurfaceContainer = Color(0xFF131B19)
-val DarkSurfaceContainerHigh = Color(0xFF19211F)
-val DarkSurfaceContainerHighest = Color(0xFF1E2825)
-val DarkOnSurface = Color(0xFFDDE8E4)
-val DarkSurfaceVariant = Color(0xFF1E2825)
-val DarkOnSurfaceVariant = Color(0xFFA2ADAA)
-val DarkOutline = Color(0xFF6D7874)
-val DarkOutlineVariant = Color(0xFF404A47)
-val DarkInverseSurface = Color(0xFFF6FAF8)
-val DarkInverseOnSurface = Color(0xFF515654)
-val DarkInversePrimary = Color(0xFF35685E)
+// Material 3 Expressive Brand Palette — Cobalt Volt & Solar Amber (Dark)
+val DarkPrimary = Color(0xFFB3C5FF)
+val DarkOnPrimary = Color(0xFF002D6F)
+val DarkPrimaryContainer = Color(0xFF00419E)
+val DarkOnPrimaryContainer = Color(0xFFDCE2FF)
+val DarkSecondary = Color(0xFFBBC6E4)
+val DarkOnSecondary = Color(0xFF253048)
+val DarkSecondaryContainer = Color(0xFF3B465F)
+val DarkOnSecondaryContainer = Color(0xFFD8E2FF)
+val DarkTertiary = Color(0xFFF6BE3B)
+val DarkOnTertiary = Color(0xFF402D00)
+val DarkTertiaryContainer = Color(0xFF5C4200)
+val DarkOnTertiaryContainer = Color(0xFFFFDEA0)
+val DarkError = Color(0xFFFFB4AB)
+val DarkOnError = Color(0xFF690005)
+val DarkErrorContainer = Color(0xFF93000A)
+val DarkOnErrorContainer = Color(0xFFFFDAD6)
+val DarkBackground = Color(0xFF0F131C)
+val DarkOnBackground = Color(0xFFE2E2EC)
+val DarkSurface = Color(0xFF0F131C)
+val DarkSurfaceDim = Color(0xFF0F131C)
+val DarkSurfaceBright = Color(0xFF353944)
+val DarkSurfaceContainerLowest = Color(0xFF0A0E16)
+val DarkSurfaceContainerLow = Color(0xFF171C26)
+val DarkSurfaceContainer = Color(0xFF1B202B)
+val DarkSurfaceContainerHigh = Color(0xFF252A36)
+val DarkSurfaceContainerHighest = Color(0xFF303541)
+val DarkOnSurface = Color(0xFFE2E2EC)
+val DarkSurfaceVariant = Color(0xFF44474F)
+val DarkOnSurfaceVariant = Color(0xFFC4C6D0)
+val DarkOutline = Color(0xFF8E909A)
+val DarkOutlineVariant = Color(0xFF44474F)
+val DarkInverseSurface = Color(0xFFE2E2EC)
+val DarkInverseOnSurface = Color(0xFF2E3039)
+val DarkInversePrimary = Color(0xFF2456C6)
 val DarkScrim = Color(0xFF000000)
 
 @Immutable
@@ -102,7 +103,7 @@ val LightExtendedColors = ExtendedColors(
     onSuccess = LightOnSuccess,
     warning = LightWarning,
     onWarning = LightOnWarning,
-    turboZone = LightTertiaryContainer.copy(alpha = 0.35f),
+    turboZone = LightTertiaryContainer.copy(alpha = 0.75f),
 )
 
 val DarkExtendedColors = ExtendedColors(
@@ -110,5 +111,24 @@ val DarkExtendedColors = ExtendedColors(
     onSuccess = DarkOnSuccess,
     warning = DarkWarning,
     onWarning = DarkOnWarning,
-    turboZone = DarkTertiaryContainer.copy(alpha = 0.38f),
+    turboZone = DarkTertiary.copy(alpha = 0.35f),
+)
+
+/**
+ * Derives semantic extended colors harmonized with the active Material 3 ColorScheme
+ * (including Material You Dynamic Color wallpaper schemes on Android 12+).
+ */
+fun resolveExtendedColors(
+    darkTheme: Boolean,
+    colorScheme: ColorScheme,
+): ExtendedColors = ExtendedColors(
+    success = if (darkTheme) DarkSuccess else LightSuccess,
+    onSuccess = if (darkTheme) DarkOnSuccess else LightOnSuccess,
+    warning = if (darkTheme) DarkWarning else LightWarning,
+    onWarning = if (darkTheme) DarkOnWarning else LightOnWarning,
+    turboZone = if (darkTheme) {
+        colorScheme.tertiary.copy(alpha = 0.36f)
+    } else {
+        colorScheme.tertiaryContainer.copy(alpha = 0.78f)
+    },
 )

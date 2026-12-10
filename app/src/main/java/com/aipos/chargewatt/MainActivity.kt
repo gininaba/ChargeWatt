@@ -1,6 +1,8 @@
 package com.aipos.chargewatt
 
+import android.content.Intent
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -16,6 +18,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.aipos.chargewatt.data.preferences.PreferencesRepository
 import com.aipos.chargewatt.domain.model.ThemeMode
+import com.aipos.chargewatt.service.ChargingSessionService
 import com.aipos.chargewatt.ui.ChargeWattApp
 import com.aipos.chargewatt.ui.theme.ChargeWattTheme
 import dagger.hilt.android.AndroidEntryPoint
@@ -29,7 +32,7 @@ import javax.inject.Inject
 @Immutable
 data class AppThemeState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val useDynamicColor: Boolean = false,
+    val useDynamicColor: Boolean = true,
 )
 
 @HiltViewModel
@@ -53,8 +56,12 @@ class MainViewModel @Inject constructor(
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        handleLaunchIntent(intent)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
         setContent {
             val mainViewModel: MainViewModel = hiltViewModel()
             val themeState by mainViewModel.themeState.collectAsStateWithLifecycle()
@@ -75,6 +82,9 @@ class MainActivity : ComponentActivity() {
                         darkScrim = Color.TRANSPARENT,
                     ) { darkTheme },
                 )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    window.isNavigationBarContrastEnforced = false
+                }
                 onDispose {}
             }
 
@@ -85,5 +95,22 @@ class MainActivity : ComponentActivity() {
                 ChargeWattApp()
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleLaunchIntent(intent)
+    }
+
+    private fun handleLaunchIntent(launchIntent: Intent?) {
+        if (launchIntent?.getBooleanExtra(EXTRA_AUTO_START_RECORDING, false) == true) {
+            launchIntent.removeExtra(EXTRA_AUTO_START_RECORDING)
+            runCatching { ChargingSessionService.start(this) }
+        }
+    }
+
+    companion object {
+        const val EXTRA_AUTO_START_RECORDING = "com.aipos.chargewatt.extra.AUTO_START_RECORDING"
     }
 }

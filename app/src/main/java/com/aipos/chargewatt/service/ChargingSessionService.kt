@@ -17,9 +17,12 @@ import com.aipos.chargewatt.R
 import com.aipos.chargewatt.data.repository.MeterRepository
 import com.aipos.chargewatt.data.repository.RecordingEvent
 import com.aipos.chargewatt.domain.model.LiveTelemetrySnapshot
+import com.aipos.chargewatt.ui.widget.ChargeWattGlanceWidget
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import javax.inject.Inject
 import kotlin.math.roundToInt
@@ -33,6 +36,7 @@ class ChargingSessionService : LifecycleService() {
     private var telemetryJob: Job? = null
     private var eventJob: Job? = null
     private var lastNotificationUpdateMs: Long = 0L
+    private var lastWidgetUpdateMs: Long = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -42,10 +46,11 @@ class ChargingSessionService : LifecycleService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
         when (intent?.action) {
+            ACTION_START -> startRecordingInForeground()
             ACTION_STOP -> stopRecordingAndShutdown()
-            else -> startRecordingInForeground()
+            else -> stopSelf()
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     private fun startRecordingInForeground() {
@@ -61,14 +66,26 @@ class ChargingSessionService : LifecycleService() {
         }
 
         if (telemetryJob == null) {
+            lastNotificationUpdateMs = 0L
+            lastWidgetUpdateMs = 0L
             telemetryJob = lifecycleScope.launch {
+                withTimeoutOrNull(INITIAL_TELEMETRY_TIMEOUT_MS) {
+                    meterRepository.liveTelemetry.first { it.timestampEpochMs > 0L }
+                }
                 meterRepository.startRecording()
+                ChargeWattTileService.requestSync(this@ChargingSessionService)
+                ChargeWattGlanceWidget.requestUpdate(this@ChargingSessionService)
+                val manager = getSystemService(NotificationManager::class.java)
+                manager.notify(NOTIFICATION_ID, buildNotification(meterRepository.liveTelemetry.value))
                 meterRepository.liveTelemetry.collect { snapshot ->
                     val now = System.currentTimeMillis()
                     if (now - lastNotificationUpdateMs >= NOTIFICATION_UPDATE_THROTTLE_MS) {
                         lastNotificationUpdateMs = now
-                        val manager = getSystemService(NotificationManager::class.java)
                         manager.notify(NOTIFICATION_ID, buildNotification(snapshot))
+                    }
+                    if (now - lastWidgetUpdateMs >= WIDGET_UPDATE_THROTTLE_MS) {
+                        lastWidgetUpdateMs = now
+                        ChargeWattGlanceWidget.requestUpdate(this@ChargingSessionService)
                     }
                 }
             }
@@ -77,9 +94,19 @@ class ChargingSessionService : LifecycleService() {
         if (eventJob == null) {
             eventJob = lifecycleScope.launch {
                 meterRepository.recordingEvents.collect { event ->
-                    if (event is RecordingEvent.AutoStoppedOnUnplug) {
-                        stopForeground(STOP_FOREGROUND_REMOVE)
-                        stopSelf()
+                    when (event) {
+                        RecordingEvent.AutoStoppedOnUnplug,
+                        RecordingEvent.StoppedForDeletion,
+                        RecordingEvent.DiscardedShortSession -> {
+                            telemetryJob?.cancel()
+                            telemetryJob = null
+                            eventJob?.cancel()
+                            eventJob = null
+                            ChargeWattTileService.requestSync(this@ChargingSessionService)
+                            ChargeWattGlanceWidget.requestUpdate(this@ChargingSessionService)
+                            stopForeground(STOP_FOREGROUND_REMOVE)
+                            stopSelf()
+                        }
                     }
                 }
             }
@@ -93,6 +120,8 @@ class ChargingSessionService : LifecycleService() {
         eventJob = null
         lifecycleScope.launch {
             meterRepository.stopRecording()
+            ChargeWattTileService.requestSync(this@ChargingSessionService)
+            ChargeWattGlanceWidget.requestUpdate(this@ChargingSessionService)
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
@@ -155,7 +184,7 @@ class ChargingSessionService : LifecycleService() {
             .setSilent(true)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .addAction(
-                R.drawable.ic_restart_alt,
+                R.drawable.ic_stop,
                 getString(R.string.notification_action_stop),
                 stopIntent,
             )
@@ -175,6 +204,8 @@ class ChargingSessionService : LifecycleService() {
         private const val CHANNEL_ID = "charging_session_recording"
         private const val NOTIFICATION_ID = 4201
         private const val NOTIFICATION_UPDATE_THROTTLE_MS = 1_500L
+        private const val WIDGET_UPDATE_THROTTLE_MS = 15_000L
+        private const val INITIAL_TELEMETRY_TIMEOUT_MS = 2_000L
         const val ACTION_START = "com.aipos.chargewatt.action.START_RECORDING"
         const val ACTION_STOP = "com.aipos.chargewatt.action.STOP_RECORDING"
 
@@ -189,7 +220,12 @@ class ChargingSessionService : LifecycleService() {
             val intent = Intent(context, ChargingSessionService::class.java).apply {
                 action = ACTION_STOP
             }
-            context.startService(intent)
+            runCatching {
+                context.startService(intent)
+            }.onFailure {
+                val manager = context.getSystemService(NotificationManager::class.java)
+                manager?.cancel(NOTIFICATION_ID)
+            }
         }
     }
 }

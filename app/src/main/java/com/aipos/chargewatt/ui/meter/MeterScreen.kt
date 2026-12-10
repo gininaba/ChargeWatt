@@ -1,12 +1,16 @@
 package com.aipos.chargewatt.ui.meter
 
 import android.Manifest
+import android.animation.ValueAnimator
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,30 +20,40 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,14 +61,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -88,6 +99,7 @@ import kotlin.math.roundToInt
 @Composable
 fun MeterRoute(
     snackbarHostState: SnackbarHostState,
+    isWideScreen: Boolean,
     modifier: Modifier = Modifier,
     viewModel: MeterViewModel = hiltViewModel(),
 ) {
@@ -98,7 +110,6 @@ fun MeterRoute(
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) {
-        // Start foreground recording regardless; Android allows FGS even if notification is silenced
         ChargingSessionService.start(context)
     }
 
@@ -129,56 +140,149 @@ fun MeterRoute(
 
     MeterScreen(
         state = state,
+        isWideScreen = isWideScreen,
         onEvent = viewModel::onEvent,
         modifier = modifier,
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MeterScreen(
     state: MeterUiState,
+    isWideScreen: Boolean,
     onEvent: (MeterEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val telemetry = state.telemetry
+    val colorScheme = MaterialTheme.colorScheme
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        AnimatedVisibility(visible = state.activeSpeedAlert != null) {
-            state.activeSpeedAlert?.let { alert ->
-                SpeedAlertBanner(
-                    alert = alert,
-                    onDismiss = { onEvent(MeterEvent.DismissSpeedAlert) },
+    Column(modifier = modifier.fillMaxSize()) {
+        TopAppBar(
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_brand_mark),
+                        contentDescription = null,
+                        tint = colorScheme.primary,
+                        modifier = Modifier.size(26.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            },
+            actions = {
+                MeterStatusPill(
+                    telemetry = telemetry,
+                    modifier = Modifier.padding(end = 16.dp),
                 )
+            },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = colorScheme.surface,
+            ),
+        )
+
+        val contentModifier = Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+            .let { if (isWideScreen) it.navigationBarsPadding() else it }
+
+        if (isWideScreen) {
+            Row(
+                modifier = contentModifier
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1.08f)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    GalvanometerStage(
+                        telemetry = telemetry,
+                        selectedScale = state.selectedScale,
+                        onSelectScale = { onEvent(MeterEvent.SelectScale(it)) },
+                    )
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    AnimatedVisibility(visible = state.activeSpeedAlert != null) {
+                        state.activeSpeedAlert?.let { alert ->
+                            SpeedAlertBanner(
+                                alert = alert,
+                                temperatureUnit = state.temperatureUnit,
+                                onDismiss = { onEvent(MeterEvent.DismissSpeedAlert) },
+                            )
+                        }
+                    }
+
+                    UnifiedTelemetryLedger(
+                        telemetry = telemetry,
+                        temperatureUnit = state.temperatureUnit,
+                        onOpenCurrent = { onEvent(MeterEvent.OpenCurrentSheet) },
+                        onOpenThermal = { onEvent(MeterEvent.OpenThermalSheet) },
+                    )
+
+                    SessionActionRow(
+                        isRecording = telemetry.isRecording,
+                        onToggleRecording = { onEvent(MeterEvent.ToggleRecording) },
+                        onResetPeak = { onEvent(MeterEvent.ResetPeak) },
+                    )
+                }
+            }
+        } else {
+            Column(
+                modifier = contentModifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                AnimatedVisibility(visible = state.activeSpeedAlert != null) {
+                    state.activeSpeedAlert?.let { alert ->
+                        SpeedAlertBanner(
+                            alert = alert,
+                            temperatureUnit = state.temperatureUnit,
+                            onDismiss = { onEvent(MeterEvent.DismissSpeedAlert) },
+                        )
+                    }
+                }
+
+                GalvanometerStage(
+                    telemetry = telemetry,
+                    selectedScale = state.selectedScale,
+                    onSelectScale = { onEvent(MeterEvent.SelectScale(it)) },
+                )
+
+                UnifiedTelemetryLedger(
+                    telemetry = telemetry,
+                    temperatureUnit = state.temperatureUnit,
+                    onOpenCurrent = { onEvent(MeterEvent.OpenCurrentSheet) },
+                    onOpenThermal = { onEvent(MeterEvent.OpenThermalSheet) },
+                )
+
+                SessionActionRow(
+                    isRecording = telemetry.isRecording,
+                    onToggleRecording = { onEvent(MeterEvent.ToggleRecording) },
+                    onResetPeak = { onEvent(MeterEvent.ResetPeak) },
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
             }
         }
-
-        HeroMeterCard(
-            telemetry = telemetry,
-            selectedScale = state.selectedScale,
-            onSelectScale = { onEvent(MeterEvent.SelectScale(it)) },
-        )
-
-        TelemetryGrid(
-            telemetry = telemetry,
-            temperatureUnit = state.temperatureUnit,
-            onOpenCurrent = { onEvent(MeterEvent.OpenCurrentSheet) },
-            onOpenThermal = { onEvent(MeterEvent.OpenThermalSheet) },
-        )
-
-        SessionActionRow(
-            isRecording = telemetry.isRecording,
-            onToggleRecording = { onEvent(MeterEvent.ToggleRecording) },
-            onResetPeak = { onEvent(MeterEvent.ResetPeak) },
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
     }
 
     when (state.activeSheet) {
@@ -205,37 +309,96 @@ fun MeterScreen(
 }
 
 @Composable
+private fun MeterStatusPill(
+    telemetry: LiveTelemetrySnapshot,
+    modifier: Modifier = Modifier,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val extendedColors = ChargeWattThemeExtras.extendedColors
+    val plugLabel = plugSourceLabel(telemetry.plugSource)
+
+    val (containerColor, contentColor, dotColor, label) = when {
+        telemetry.isRecording -> Quadruple(
+            colorScheme.tertiaryContainer,
+            colorScheme.onTertiaryContainer,
+            colorScheme.tertiary,
+            stringResource(R.string.meter_status_chip_recording),
+        )
+        telemetry.isFull -> Quadruple(
+            colorScheme.primaryContainer,
+            colorScheme.onPrimaryContainer,
+            colorScheme.primary,
+            stringResource(R.string.meter_status_chip_full, plugLabel),
+        )
+        telemetry.isCharging -> Quadruple(
+            colorScheme.secondaryContainer,
+            colorScheme.onSecondaryContainer,
+            extendedColors.success,
+            stringResource(R.string.meter_status_chip_charging, plugLabel),
+        )
+        else -> Quadruple(
+            colorScheme.surfaceContainerHigh,
+            colorScheme.onSurfaceVariant,
+            colorScheme.onSurfaceVariant,
+            stringResource(R.string.meter_status_chip_discharging),
+        )
+    }
+
+    Surface(
+        shape = CircleShape,
+        color = containerColor,
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(dotColor),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+
+@Composable
 private fun SpeedAlertBanner(
     alert: ChargingSpeedAlert,
+    temperatureUnit: TemperatureUnit,
     onDismiss: () -> Unit,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val isMilestone = alert is ChargingSpeedAlert.TargetSpeedReached
-    val containerColor = if (isMilestone) {
-        colorScheme.primaryContainer
-    } else {
-        colorScheme.surfaceContainerLowest
-    }
-    val contentColor = if (isMilestone) {
-        colorScheme.onPrimaryContainer
-    } else {
-        colorScheme.onSurface
-    }
-    val accentColor = if (isMilestone) {
-        colorScheme.onPrimaryContainer
-    } else {
-        colorScheme.tertiary
-    }
-    val borderColor = if (isMilestone) {
-        colorScheme.primary.copy(alpha = 0.25f)
-    } else {
-        colorScheme.tertiary.copy(alpha = 0.45f)
+    val (containerColor, contentColor) = when (alert) {
+        is ChargingSpeedAlert.TargetSpeedReached ->
+            colorScheme.primaryContainer to colorScheme.onPrimaryContainer
+        is ChargingSpeedAlert.ChargeLimitReached ->
+            colorScheme.secondaryContainer to colorScheme.onSecondaryContainer
+        is ChargingSpeedAlert.HighTemperatureWarning ->
+            colorScheme.errorContainer to colorScheme.onErrorContainer
+        is ChargingSpeedAlert.SlowCharging,
+        is ChargingSpeedAlert.PowerDropDetected ->
+            colorScheme.tertiaryContainer to colorScheme.onTertiaryContainer
     }
 
     val title = when (alert) {
         is ChargingSpeedAlert.SlowCharging -> stringResource(R.string.alert_slow_charge_title)
         is ChargingSpeedAlert.TargetSpeedReached -> stringResource(R.string.alert_target_speed_title)
         is ChargingSpeedAlert.PowerDropDetected -> stringResource(R.string.alert_power_drop_title)
+        is ChargingSpeedAlert.ChargeLimitReached -> stringResource(R.string.alert_charge_limit_title)
+        is ChargingSpeedAlert.HighTemperatureWarning -> stringResource(R.string.alert_high_temp_title)
     }
     val body = when (alert) {
         is ChargingSpeedAlert.SlowCharging -> stringResource(
@@ -253,12 +416,20 @@ private fun SpeedAlertBanner(
             alert.currentWatts,
             alert.peakWatts,
         )
+        is ChargingSpeedAlert.ChargeLimitReached -> stringResource(
+            R.string.alert_charge_limit_body,
+            alert.currentLevelPct,
+            alert.targetLevelPct,
+        )
+        is ChargingSpeedAlert.HighTemperatureWarning -> stringResource(
+            R.string.alert_high_temp_body,
+            PowerCalculator.formatTemperatureWithUnit(alert.tempCelsius, temperatureUnit),
+        )
     }
 
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
         modifier = Modifier
             .fillMaxWidth()
             .semantics { liveRegion = LiveRegionMode.Polite },
@@ -266,7 +437,7 @@ private fun SpeedAlertBanner(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                .padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -275,7 +446,7 @@ private fun SpeedAlertBanner(
                     if (isMilestone) R.drawable.ic_bolt else R.drawable.ic_notifications
                 ),
                 contentDescription = null,
-                tint = accentColor,
+                tint = contentColor,
                 modifier = Modifier.size(20.dp),
             )
             Column(
@@ -290,7 +461,7 @@ private fun SpeedAlertBanner(
                 Text(
                     text = body,
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (isMilestone) contentColor.copy(alpha = 0.85f) else colorScheme.onSurfaceVariant,
+                    color = contentColor.copy(alpha = 0.88f),
                 )
             }
             IconButton(onClick = onDismiss) {
@@ -305,73 +476,53 @@ private fun SpeedAlertBanner(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HeroMeterCard(
+private fun GalvanometerStage(
     telemetry: LiveTelemetrySnapshot,
     selectedScale: GaugeScale,
     onSelectScale: (GaugeScale) -> Unit,
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val extendedColors = ChargeWattThemeExtras.extendedColors
     val mono = ChargeWattThemeExtras.monoTypography
 
-    val statusDotColor = when {
-        telemetry.isCharging -> extendedColors.success
-        telemetry.isFull -> colorScheme.primary
-        else -> colorScheme.onSurfaceVariant
-    }
-
-    val headerLabel = when {
-        telemetry.isFull -> stringResource(R.string.meter_battery_full)
-        telemetry.isCharging -> stringResource(R.string.meter_charging_power)
-        else -> stringResource(R.string.meter_discharging_load)
-    }
-
     Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.4f)),
+        shape = RoundedCornerShape(20.dp),
+        color = colorScheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Card Header & 30W / 60W / 120W Scale Tabs
-            Row(
+            // Material 3 SingleChoiceSegmentedButtonRow (native >= 48dp touch targets)
+            SingleChoiceSegmentedButtonRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.weight(1f, fill = false),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(statusDotColor),
-                    )
-                    Text(
-                        text = headerLabel,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                GaugeScale.entries.forEachIndexed { index, scale ->
+                    SegmentedButton(
+                        selected = scale == selectedScale,
+                        onClick = { onSelectScale(scale) },
+                        shape = SegmentedButtonDefaults.itemShape(
+                            index = index,
+                            count = GaugeScale.entries.size,
+                        ),
+                        icon = {},
+                        label = {
+                            Text(
+                                text = stringResource(R.string.meter_scale_label, scale.maxWatts),
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                            )
+                        },
                     )
                 }
-
-                ScaleSelectorPills(
-                    selectedScale = selectedScale,
-                    onSelectScale = onSelectScale,
-                )
             }
 
-            // Analog Galvanometer Gauge & Center Readout
+            // Analog Galvanometer Gauge & Hero Digital Readout
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -382,21 +533,20 @@ private fun HeroMeterCard(
                     scale = selectedScale,
                 )
 
-                // Center Digital Readout tucked neatly under gauge hub
                 Row(
                     verticalAlignment = Alignment.Bottom,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
                         text = String.format(Locale.US, "%.1f", telemetry.smoothedWatts),
-                        style = MaterialTheme.typography.displaySmall,
+                        style = MaterialTheme.typography.displayMedium,
                         color = colorScheme.onSurface,
                     )
                     Text(
                         text = stringResource(R.string.meter_unit_watts),
                         style = MaterialTheme.typography.titleLarge,
                         color = colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 3.dp),
+                        modifier = Modifier.padding(bottom = 4.dp),
                     )
                 }
 
@@ -410,20 +560,14 @@ private fun HeroMeterCard(
                 )
             }
 
-            // Bottom 3-Column Summary Strip
-            HorizontalDivider(
-                color = colorScheme.outlineVariant.copy(alpha = 0.3f),
-                modifier = Modifier.padding(top = 4.dp),
-            )
+            HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.4f))
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(IntrinsicSize.Min)
-                    .padding(top = 6.dp),
+                    .height(IntrinsicSize.Min),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Battery %
                 Row(
                     modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.Center,
@@ -447,11 +591,10 @@ private fun HeroMeterCard(
                 }
 
                 VerticalDivider(
-                    color = colorScheme.outlineVariant.copy(alpha = 0.3f),
+                    color = colorScheme.outlineVariant.copy(alpha = 0.4f),
                     modifier = Modifier.fillMaxHeight(),
                 )
 
-                // Peak Watts
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -471,11 +614,10 @@ private fun HeroMeterCard(
                 }
 
                 VerticalDivider(
-                    color = colorScheme.outlineVariant.copy(alpha = 0.3f),
+                    color = colorScheme.outlineVariant.copy(alpha = 0.4f),
                     modifier = Modifier.fillMaxHeight(),
                 )
 
-                // To Full
                 Column(
                     modifier = Modifier.weight(1f),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -497,50 +639,7 @@ private fun HeroMeterCard(
 }
 
 @Composable
-private fun ScaleSelectorPills(
-    selectedScale: GaugeScale,
-    onSelectScale: (GaugeScale) -> Unit,
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    val selectorDesc = stringResource(R.string.meter_scale_selector_desc)
-
-    Row(
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(colorScheme.surfaceContainerHigh)
-            .padding(3.dp)
-            .selectableGroup()
-            .semantics { contentDescription = selectorDesc },
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        GaugeScale.entries.forEach { scale ->
-            val selected = scale == selectedScale
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(if (selected) colorScheme.primary else Color.Transparent)
-                    .selectable(
-                        selected = selected,
-                        onClick = { onSelectScale(scale) },
-                        role = Role.Tab,
-                    )
-                    .heightIn(min = 36.dp)
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.meter_scale_label, scale.maxWatts),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (selected) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun TelemetryGrid(
+private fun UnifiedTelemetryLedger(
     telemetry: LiveTelemetrySnapshot,
     temperatureUnit: TemperatureUnit,
     onOpenCurrent: () -> Unit,
@@ -550,132 +649,138 @@ private fun TelemetryGrid(
     val extendedColors = ChargeWattThemeExtras.extendedColors
     val mono = ChargeWattThemeExtras.monoTypography
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // Row 1: Voltage & Current
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Max),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Unified Passive Readout Strip: Voltage & Session Energy
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            // Voltage Card (Elevated / Outlined SurfaceContainerLowest)
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = colorScheme.surfaceContainerLowest,
-                border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.4f)),
+            Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min)
+                    .padding(vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(
                     modifier = Modifier
-                        .fillMaxHeight()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.SpaceBetween,
+                        .weight(1f)
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.telemetry_voltage),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colorScheme.onSurfaceVariant,
-                        )
-                        Icon(
-                            painter = painterResource(R.drawable.ic_bolt),
-                            contentDescription = null,
-                            tint = colorScheme.primary,
-                            modifier = Modifier.size(18.dp),
-                        )
+                    Text(
+                        text = stringResource(R.string.telemetry_voltage),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = String.format(
+                            Locale.US,
+                            "%.2f %s",
+                            telemetry.voltageVolts,
+                            stringResource(R.string.meter_unit_volts),
+                        ),
+                        style = mono.telemetryLarge,
+                        color = colorScheme.onSurface,
+                        maxLines = 1,
+                    )
+                    val plugLabel = plugSourceLabel(telemetry.plugSource)
+                    val voltageSubtitle = when {
+                        telemetry.voltageOrigin == VoltageOrigin.USB_VBUS ->
+                            stringResource(R.string.voltage_origin_vbus, plugLabel)
+                        telemetry.cellMultiplier == 2 ->
+                            stringResource(R.string.voltage_origin_vbat_dual, plugLabel)
+                        else ->
+                            stringResource(R.string.voltage_origin_vbat, plugLabel)
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = String.format(
-                                Locale.US,
-                                "%.2f %s",
-                                telemetry.voltageVolts,
-                                stringResource(R.string.meter_unit_volts),
-                            ),
-                            style = mono.telemetryLarge,
-                            color = colorScheme.onSurface,
-                            maxLines = 1,
-                        )
-                        val plugLabel = plugSourceLabel(telemetry.plugSource)
-                        val voltageSubtitle = when {
-                            telemetry.voltageOrigin == VoltageOrigin.USB_VBUS ->
-                                stringResource(R.string.voltage_origin_vbus, plugLabel)
-                            telemetry.cellMultiplier == 2 ->
-                                stringResource(R.string.voltage_origin_vbat_dual, plugLabel)
-                            else ->
-                                stringResource(R.string.voltage_origin_vbat, plugLabel)
-                        }
-                        Text(
-                            text = voltageSubtitle,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                    Text(
+                        text = voltageSubtitle,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                VerticalDivider(
+                    color = colorScheme.outlineVariant.copy(alpha = 0.45f),
+                    modifier = Modifier.fillMaxHeight(),
+                )
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.telemetry_session_energy),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colorScheme.onSurfaceVariant,
+                    )
+                    val energyStr = if (telemetry.sessionEnergyWh < 10.0) {
+                        String.format(Locale.US, "%.2f", telemetry.sessionEnergyWh)
+                    } else {
+                        String.format(Locale.US, "%.1f", telemetry.sessionEnergyWh)
                     }
+                    Text(
+                        text = buildAnnotatedString {
+                            append(energyStr)
+                            append(" ")
+                            withStyle(
+                                SpanStyle(
+                                    fontSize = MaterialTheme.typography.labelMedium.fontSize,
+                                    color = colorScheme.onSurfaceVariant,
+                                )
+                            ) {
+                                append(stringResource(R.string.meter_unit_wh))
+                            }
+                        },
+                        style = mono.telemetryLarge,
+                        color = colorScheme.onSurface,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = formatElapsed(telemetry.sessionElapsedSeconds),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
+        }
 
-            // Current Card (Interactive SurfaceContainerLow)
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = colorScheme.surfaceContainerLow,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable(onClick = onOpenCurrent)
-                    .semantics(mergeDescendants = true) {},
-            ) {
-                Column(
+        // Interactive Drill-Down Ledger (Current Curve & Thermal Diagnostics)
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = colorScheme.surfaceContainer,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                // Interactive Current Row
+                Row(
                     modifier = Modifier
-                        .fillMaxHeight()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.SpaceBetween,
+                        .fillMaxWidth()
+                        .heightIn(min = 64.dp)
+                        .clickable(onClick = onOpenCurrent)
+                        .semantics(mergeDescendants = true) {}
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_electric_bolt),
+                        contentDescription = null,
+                        tint = colorScheme.primary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(R.string.telemetry_current),
                             style = MaterialTheme.typography.labelMedium,
                             color = colorScheme.onSurfaceVariant,
-                        )
-                        Icon(
-                            painter = painterResource(R.drawable.ic_electric_bolt),
-                            contentDescription = null,
-                            tint = colorScheme.primary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        val absMaText = String.format(Locale.US, "%,d", abs(telemetry.currentMa).roundToInt())
-                        Text(
-                            text = buildAnnotatedString {
-                                append(absMaText)
-                                append(" ")
-                                withStyle(
-                                    SpanStyle(
-                                        fontSize = MaterialTheme.typography.labelMedium.fontSize,
-                                        color = colorScheme.onSurfaceVariant,
-                                    )
-                                ) {
-                                    append(stringResource(R.string.meter_unit_ma))
-                                }
-                            },
-                            style = mono.telemetryLarge,
-                            color = colorScheme.onSurface,
-                            maxLines = 1,
                         )
                         val ampsFormatted = if (telemetry.netAmps >= 0.0) {
                             String.format(Locale.US, "+%.2f", telemetry.netAmps)
@@ -683,153 +788,98 @@ private fun TelemetryGrid(
                             String.format(Locale.US, "%.2f", telemetry.netAmps)
                         }
                         Text(
-                            text = stringResource(R.string.telemetry_net_amps, ampsFormatted),
-                            style = MaterialTheme.typography.labelMedium,
+                            text = stringResource(
+                                R.string.format_two_part_bullet,
+                                stringResource(R.string.telemetry_net_amps, ampsFormatted),
+                                stringResource(R.string.meter_current_drilldown_hint),
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
                             color = if (telemetry.isCharging) colorScheme.primary else colorScheme.onSurfaceVariant,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    val absMaText = String.format(Locale.US, "%,d %s", abs(telemetry.currentMa).roundToInt(), stringResource(R.string.meter_unit_ma))
+                    Text(
+                        text = absMaText,
+                        style = mono.telemetryMedium,
+                        color = colorScheme.onSurface,
+                        maxLines = 1,
+                    )
+                    Icon(
+                        painter = painterResource(R.drawable.ic_chevron_right),
+                        contentDescription = null,
+                        tint = colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
-            }
-        }
 
-        // Row 2: Battery Temp & Session Energy
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Max),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            // Battery Temp Card (Interactive SurfaceContainerLow)
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = colorScheme.surfaceContainerLow,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable(onClick = onOpenThermal)
-                    .semantics(mergeDescendants = true) {},
-            ) {
-                Column(
+                HorizontalDivider(
+                    color = colorScheme.outlineVariant.copy(alpha = 0.4f),
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+
+                // Interactive Battery Temperature Row
+                Row(
                     modifier = Modifier
-                        .fillMaxHeight()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.SpaceBetween,
+                        .fillMaxWidth()
+                        .heightIn(min = 64.dp)
+                        .clickable(onClick = onOpenThermal)
+                        .semantics(mergeDescendants = true) {}
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    val thermalColor = when (telemetry.thermalZone) {
+                        ThermalZone.COLD -> colorScheme.secondary
+                        ThermalZone.OPTIMAL -> extendedColors.success
+                        ThermalZone.WARM -> extendedColors.warning
+                        ThermalZone.HOT -> colorScheme.error
+                    }
+                    Icon(
+                        painter = painterResource(R.drawable.ic_thermostat),
+                        contentDescription = null,
+                        tint = thermalColor,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(R.string.telemetry_battery_temp),
                             style = MaterialTheme.typography.labelMedium,
                             color = colorScheme.onSurfaceVariant,
                         )
-                        Icon(
-                            painter = painterResource(R.drawable.ic_thermostat),
-                            contentDescription = null,
-                            tint = colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        val displayTemp = PowerCalculator.formatTemperature(
-                            telemetry.tempCelsius,
-                            temperatureUnit,
-                        )
-                        val unitStr = stringResource(
-                            if (temperatureUnit == TemperatureUnit.CELSIUS) R.string.meter_unit_celsius
-                            else R.string.meter_unit_fahrenheit
-                        )
                         Text(
-                            text = String.format(Locale.US, "%.1f %s", displayTemp, unitStr),
-                            style = mono.telemetryLarge,
-                            color = colorScheme.onSurface,
-                            maxLines = 1,
-                        )
-                        val thermalColor = when (telemetry.thermalZone) {
-                            ThermalZone.COLD -> colorScheme.secondary
-                            ThermalZone.OPTIMAL -> extendedColors.success
-                            ThermalZone.WARM -> extendedColors.warning
-                            ThermalZone.HOT -> colorScheme.error
-                        }
-                        Text(
-                            text = thermalZoneLabel(telemetry.thermalZone),
-                            style = MaterialTheme.typography.labelMedium,
+                            text = stringResource(
+                                R.string.format_two_part_bullet,
+                                thermalZoneLabel(telemetry.thermalZone),
+                                stringResource(R.string.meter_thermal_drilldown_hint),
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
                             color = thermalColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                }
-            }
-
-            // Session Energy Card (Elevated SurfaceContainerLowest)
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = colorScheme.surfaceContainerLowest,
-                border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.4f)),
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.telemetry_session_energy),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colorScheme.onSurfaceVariant,
-                        )
-                        Icon(
-                            painter = painterResource(R.drawable.ic_schedule),
-                            contentDescription = null,
-                            tint = colorScheme.secondary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        val energyStr = if (telemetry.sessionEnergyWh < 10.0) {
-                            String.format(Locale.US, "%.2f", telemetry.sessionEnergyWh)
-                        } else {
-                            String.format(Locale.US, "%.1f", telemetry.sessionEnergyWh)
-                        }
-                        Text(
-                            text = buildAnnotatedString {
-                                append(energyStr)
-                                append(" ")
-                                withStyle(
-                                    SpanStyle(
-                                        fontSize = MaterialTheme.typography.labelMedium.fontSize,
-                                        color = colorScheme.onSurfaceVariant,
-                                    )
-                                ) {
-                                    append(stringResource(R.string.meter_unit_wh))
-                                }
-                            },
-                            style = mono.telemetryLarge,
-                            color = colorScheme.onSurface,
-                            maxLines = 1,
-                        )
-                        Text(
-                            text = formatElapsed(telemetry.sessionElapsedSeconds),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
-                    }
+                    val displayTemp = PowerCalculator.formatTemperature(
+                        telemetry.tempCelsius,
+                        temperatureUnit,
+                    )
+                    val unitStr = stringResource(
+                        if (temperatureUnit == TemperatureUnit.CELSIUS) R.string.meter_unit_celsius
+                        else R.string.meter_unit_fahrenheit
+                    )
+                    Text(
+                        text = String.format(Locale.US, "%.1f %s", displayTemp, unitStr),
+                        style = mono.telemetryMedium,
+                        color = colorScheme.onSurface,
+                        maxLines = 1,
+                    )
+                    Icon(
+                        painter = painterResource(R.drawable.ic_chevron_right),
+                        contentDescription = null,
+                        tint = colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
         }
@@ -843,24 +893,41 @@ private fun SessionActionRow(
     onResetPeak: () -> Unit,
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val reducedMotion = !ValueAnimator.areAnimatorsEnabled()
+    // M3 Expressive shape morph: pill at rest -> 14dp squircle while actively recording
+    val recordCornerRadius by animateDpAsState(
+        targetValue = if (isRecording) 14.dp else 28.dp,
+        animationSpec = if (reducedMotion) {
+            snap()
+        } else {
+            spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium)
+        },
+        label = "record_cta_shape_morph",
+    )
 
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Button(
             onClick = onToggleRecording,
-            shape = CircleShape,
+            shape = RoundedCornerShape(recordCornerRadius),
             colors = ButtonDefaults.buttonColors(
                 containerColor = if (isRecording) colorScheme.tertiary else colorScheme.primary,
                 contentColor = if (isRecording) colorScheme.onTertiary else colorScheme.onPrimary,
             ),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
             modifier = Modifier
-                .weight(1f)
-                .heightIn(min = 48.dp),
+                .weight(1.2f)
+                .heightIn(min = 52.dp),
         ) {
+            Icon(
+                painter = painterResource(if (isRecording) R.drawable.ic_stop else R.drawable.ic_bolt),
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = stringResource(
                     if (isRecording) R.string.action_stop_recording else R.string.action_record_session
@@ -878,10 +945,10 @@ private fun SessionActionRow(
                 containerColor = colorScheme.secondaryContainer,
                 contentColor = colorScheme.onSecondaryContainer,
             ),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
             modifier = Modifier
-                .weight(1f)
-                .heightIn(min = 48.dp),
+                .weight(0.9f)
+                .heightIn(min = 52.dp),
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_restart_alt),
@@ -951,4 +1018,3 @@ internal fun formatElapsed(elapsedSeconds: Long): String {
         else -> stringResource(R.string.telemetry_elapsed_ss, secs)
     }
 }
-

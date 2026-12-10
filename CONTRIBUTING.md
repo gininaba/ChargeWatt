@@ -42,5 +42,5 @@ Confirm your changes satisfy these rules:
 - [ ] Composables collect state via `collectAsStateWithLifecycle()`.
 - [ ] New domain calculations (`PowerCalculator`, `ChargingAlertEvaluator`) include JVM unit tests.
 - [ ] UI changes preserve Light and Dark contrast, `48dp` minimum touch targets, and reduced-motion behavior.
-- [ ] No `local.properties`, `build/`, `.gradle/`, or IDE files are staged.
+- [ ] No `local.properties`, `keystore.properties`, `build/`, `.gradle/`, `.kotlin/`, or IDE files are staged.
 

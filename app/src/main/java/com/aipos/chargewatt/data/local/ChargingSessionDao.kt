@@ -19,6 +19,12 @@ interface ChargingSessionDao {
     @Query("SELECT * FROM charging_sessions ORDER BY startTimeEpochMs DESC")
     fun observeAllSessions(): Flow<List<ChargingSessionEntity>>
 
+    @Query("SELECT * FROM charging_sessions ORDER BY startTimeEpochMs DESC")
+    suspend fun getAllSessions(): List<ChargingSessionEntity>
+
+    @Query("SELECT * FROM telemetry_samples ORDER BY sessionId ASC, timestampEpochMs ASC")
+    suspend fun getAllSamples(): List<TelemetrySampleEntity>
+
     @Query(
         """
         SELECT COUNT(*) AS sessionCount,
@@ -46,6 +52,45 @@ interface ChargingSessionDao {
 
     @Update
     suspend fun updateSession(session: ChargingSessionEntity)
+
+    @Query(
+        """
+        UPDATE charging_sessions
+        SET endTimeEpochMs = :endTimeEpochMs,
+            endLevelPct = :endLevelPct,
+            peakWatts = :peakWatts,
+            avgWatts = :avgWatts,
+            maxTempCelsius = :maxTempCelsius,
+            accumulatedWh = :accumulatedWh,
+            sampleCount = :sampleCount,
+            isActive = :isActive
+        WHERE id = :sessionId
+        """
+    )
+    suspend fun updateSessionTelemetry(
+        sessionId: Long,
+        endTimeEpochMs: Long?,
+        endLevelPct: Int,
+        peakWatts: Double,
+        avgWatts: Double,
+        maxTempCelsius: Double,
+        accumulatedWh: Double,
+        sampleCount: Int,
+        isActive: Boolean,
+    )
+
+    @Query("UPDATE charging_sessions SET chargerTag = :chargerTag, notes = :notes WHERE id = :sessionId")
+    suspend fun updateSessionMetadata(sessionId: Long, chargerTag: String?, notes: String?)
+
+    @Query(
+        """
+        SELECT DISTINCT chargerTag FROM charging_sessions
+        WHERE chargerTag IS NOT NULL AND TRIM(chargerTag) != ''
+        ORDER BY startTimeEpochMs DESC
+        LIMIT 8
+        """
+    )
+    fun observeRecentChargerTags(): Flow<List<String>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSample(sample: TelemetrySampleEntity)

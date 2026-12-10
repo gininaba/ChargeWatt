@@ -1,10 +1,10 @@
 package com.aipos.chargewatt.ui.meter.components
 
-import android.provider.Settings
-import androidx.compose.animation.core.CubicBezierEasing
+import android.animation.ValueAnimator
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,7 +20,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -41,7 +40,6 @@ private const val GAUGE_TOTAL_SWEEP_DEG = 240f
 private const val GAUGE_START_FROM_TOP = -120f
 private const val MAJOR_STEPS = 4
 private const val MINOR_PER_MAJOR = 5
-private val NeedleSweepEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
 @Composable
 fun AnalogWattageGauge(
@@ -50,16 +48,8 @@ fun AnalogWattageGauge(
     scale: GaugeScale,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val reducedMotion = remember(context) {
-        runCatching {
-            Settings.Global.getFloat(
-                context.contentResolver,
-                Settings.Global.ANIMATOR_DURATION_SCALE,
-                1f,
-            ) == 0f
-        }.getOrDefault(false)
-    }
+    // In-process API 26+ check — avoids synchronous Settings.Global Binder IPC on main thread
+    val reducedMotion = !ValueAnimator.areAnimatorsEnabled()
 
     val maxScaleFloat = scale.maxWatts.toFloat().coerceAtLeast(1f)
     val targetRatio = (watts.toFloat() / maxScaleFloat).coerceIn(0f, 1f)
@@ -68,7 +58,10 @@ fun AnalogWattageGauge(
     val animSpec = if (reducedMotion) {
         snap()
     } else {
-        tween<Float>(durationMillis = 400, easing = NeedleSweepEasing)
+        spring<Float>(
+            dampingRatio = 0.82f,
+            stiffness = Spring.StiffnessMediumLow,
+        )
     }
 
     val animatedRatio by animateFloatAsState(
@@ -109,7 +102,7 @@ fun AnalogWattageGauge(
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .widthIn(max = 300.dp)
+            .widthIn(max = 304.dp)
             .aspectRatio(280f / 205f)
             .semantics { contentDescription = gaugeDesc },
     ) {
@@ -135,7 +128,7 @@ fun AnalogWattageGauge(
             style = trackStroke,
         )
 
-        // 2. High-Power / Turbo Zone arc (top 20% of scale)
+        // 2. High-Power / Turbo Zone arc (top 20% of scale, harmonized with active ColorScheme)
         drawArc(
             color = extendedColors.turboZone,
             startAngle = GAUGE_START_DEG_CANVAS + (GAUGE_TOTAL_SWEEP_DEG * 0.80f),
@@ -228,7 +221,7 @@ fun AnalogWattageGauge(
         }
 
         drawCircle(
-            color = colorScheme.surfaceContainerLowest,
+            color = colorScheme.surfaceContainerLow,
             radius = 10f * unitScale,
             center = center,
         )
@@ -245,4 +238,3 @@ fun AnalogWattageGauge(
         )
     }
 }
-

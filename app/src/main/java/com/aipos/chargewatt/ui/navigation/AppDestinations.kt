@@ -15,6 +15,12 @@ data object HistoryRoute
 data class SessionDetailRoute(val sessionId: Long)
 
 @Serializable
+data class SessionComparisonRoute(
+    val sessionAId: Long,
+    val sessionBId: Long,
+)
+
+@Serializable
 data object HealthRoute
 
 @Serializable
@@ -22,9 +28,9 @@ data object SettingsRoute
 
 enum class TopLevelDestination(
     val route: Any,
-    @StringRes val labelRes: Int,
-    @DrawableRes val outlinedIconRes: Int,
-    @DrawableRes val filledIconRes: Int,
+    @param:StringRes val labelRes: Int,
+    @param:DrawableRes val outlinedIconRes: Int,
+    @param:DrawableRes val filledIconRes: Int,
 ) {
     METER(
         route = MeterRoute,

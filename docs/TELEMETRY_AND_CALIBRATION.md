@@ -30,17 +30,16 @@ The Android specification defines `BATTERY_PROPERTY_CURRENT_NOW` in microamperes
 
 | Mode in Settings | Conversion Rule |
 |---|---|
-| **Auto** (default) | If `|raw| >= 10,000`, divide by `1000.0` (`µA -> mA`). Otherwise use `|raw|` directly (`mA`). |
+| **Auto** (default) | If `|raw| >= 10,000` (or `isFull` with `|raw| >= 500`), divide by `1000.0` (`µA -> mA`) and latch `autoDetectedMicroamps = true` so subsequent trickle-charge readings `< 10,000 µA` never spike as `mA`. Otherwise use `|raw|` directly (`mA`). |
 | **µA** | Always divide `|raw|` by `1000.0`. |
 | **mA** | Always treat `|raw|` as milliamperes. |
 
-### 2. Polarity Alignment
+### 2. Polarity Alignment & Weak-Port Net Drain
 
 Some kernels emit positive current during charging and negative during discharge; others invert that convention.
 
-- When `isCharging` or `isFull` is true, **電荷Watt** aligns net current positive (`+mA`).
-- When unplugged/discharging, it aligns net current negative (`-mA`).
-- Enabling **Invert Current Polarity** in **Settings** flips the sign if you want raw inverted diagnostics.
+- When unplugged (`!isCharging && !isFull`), net current is physically guaranteed to be discharging (`-mA`), and `DefaultMeterRepository` automatically records whether the kernel's raw unplugged reading was positive (`autoDetectedInvertedPolarity`).
+- While plugged in (`isCharging` or `isFull`), raw sensor sign is preserved (flipped when **Invert Current Polarity** is enabled or inverted kernel polarity was detected), so heavy load on a weak USB port reports genuine net battery drain (`-mA`) and does not inflate charging **Energy Added (`Wh`)**.
 
 ### 3. Power Formula and Dual-Cell Series Scaling
 
@@ -99,13 +98,21 @@ $$\Delta E_{\text{Wh}} = \frac{P_{\text{raw}}(t-1) + P_{\text{raw}}(t)}{2} \time
 
 ---
 
-## CSV Export Format
+## Export Formats (CSV & JSON Backup)
 
-Exporting any recorded session from **History > Session Detail** writes a UTF-8 CSV into `cacheDir/exports/chargewatt_session_<id>.csv` and opens Android's ShareSheet via `FileProvider`:
+All exports write to `cacheDir/exports/` and open Android's ShareSheet via `FileProvider` with `ClipData.newRawUri` and `FLAG_GRANT_READ_URI_PERMISSION`:
+
+1. **Per-Session CSV** (`History > Session Detail > Share`, `chargewatt_session_<id>.csv`):
 
 ```csv
-timestamp_epoch_ms,elapsed_sec,watts,voltage_v,current_ma,temp_c,battery_pct
-1765359000000,0,41.82,4.310,4851.0,33.4,54
-1765359003000,3,42.45,4.320,4913.0,33.6,54
+timestamp_epoch_ms,elapsed_sec,watts,voltage_v,current_ma,temp_c,battery_pct,charger_tag,notes
+1765359000000,0,41.82,4.310,4851.0,33.4,54,Anker 65W GaN,Case off
+1765359003000,3,42.45,4.320,4913.0,33.6,54,Anker 65W GaN,Case off
 ```
+
+2. **All-Sessions Summary CSV** (`History > Export > Export Summary CSV (All)`, `chargewatt_all_sessions_summary.csv`):
+   One benchmark row per recorded session (`session_id,start_time_iso,end_time_iso,duration_sec,plug_source,charger_tag,start_pct,end_pct,peak_watts,avg_watts,energy_wh,max_temp_c,sample_count,notes`).
+
+3. **Full JSON Archive** (`History > Export > Export Full Backup (JSON)`, `chargewatt_backup.json`):
+   Pretty-printed `kotlinx.serialization` JSON archive (`schemaVersion: 1`) containing all sessions, metadata, and raw telemetry samples.
 
