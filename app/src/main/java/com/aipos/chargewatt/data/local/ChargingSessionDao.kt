@@ -1,0 +1,59 @@
+package com.aipos.chargewatt.data.local
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+data class LifetimeAggregateRow(
+    val sessionCount: Int,
+    val highestPeakWatts: Double?,
+    val totalEnergyWh: Double?,
+)
+
+@Dao
+interface ChargingSessionDao {
+
+    @Query("SELECT * FROM charging_sessions ORDER BY startTimeEpochMs DESC")
+    fun observeAllSessions(): Flow<List<ChargingSessionEntity>>
+
+    @Query(
+        """
+        SELECT COUNT(*) AS sessionCount,
+               MAX(peakWatts) AS highestPeakWatts,
+               SUM(accumulatedWh) AS totalEnergyWh
+        FROM charging_sessions
+        """
+    )
+    fun observeLifetimeStats(): Flow<LifetimeAggregateRow>
+
+    @Query("SELECT * FROM charging_sessions WHERE id = :sessionId LIMIT 1")
+    fun observeSessionById(sessionId: Long): Flow<ChargingSessionEntity?>
+
+    @Query("SELECT * FROM charging_sessions WHERE id = :sessionId LIMIT 1")
+    suspend fun getSessionById(sessionId: Long): ChargingSessionEntity?
+
+    @Query("SELECT * FROM telemetry_samples WHERE sessionId = :sessionId ORDER BY timestampEpochMs ASC")
+    fun observeSamplesForSession(sessionId: Long): Flow<List<TelemetrySampleEntity>>
+
+    @Query("SELECT * FROM telemetry_samples WHERE sessionId = :sessionId ORDER BY timestampEpochMs ASC")
+    suspend fun getSamplesForSession(sessionId: Long): List<TelemetrySampleEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSession(session: ChargingSessionEntity): Long
+
+    @Update
+    suspend fun updateSession(session: ChargingSessionEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSample(sample: TelemetrySampleEntity)
+
+    @Query("DELETE FROM charging_sessions WHERE id = :sessionId")
+    suspend fun deleteSessionById(sessionId: Long)
+
+    @Query("UPDATE charging_sessions SET isActive = 0, endTimeEpochMs = :nowEpochMs WHERE isActive = 1")
+    suspend fun closeStaleActiveSessions(nowEpochMs: Long)
+}
+

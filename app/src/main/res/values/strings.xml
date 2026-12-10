@@ -1,0 +1,218 @@
+<resources>
+    <string name="app_name">電荷Watt</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_meter">Meter</string>
+    <string name="nav_history">History</string>
+    <string name="nav_health">Health</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Meter Screen -->
+    <string name="meter_charging_power">Charging Power</string>
+    <string name="meter_discharging_load">Battery Load</string>
+    <string name="meter_battery_full">Battery Full</string>
+    <string name="meter_scale_label">%1$dW</string>
+    <string name="meter_scale_selector_desc">Meter scale range</string>
+    <string name="meter_gauge_desc">Analog charging power gauge showing %1$.1f Watts on a %2$d Watt scale, peak %3$.1f Watts</string>
+    <string name="meter_unit_watts">W</string>
+    <string name="meter_unit_volts">V</string>
+    <string name="meter_unit_ma">mA</string>
+    <string name="meter_unit_wh">Wh</string>
+    <string name="meter_unit_celsius">°C</string>
+    <string name="meter_unit_fahrenheit">°F</string>
+    <string name="meter_peak_label">Peak</string>
+    <string name="meter_to_full_label">To Full</string>
+    <string name="meter_to_full_minutes">%1$d min</string>
+    <string name="meter_to_full_hours_minutes">%1$dh %2$dm</string>
+    <string name="meter_not_available">—</string>
+    <string name="meter_percent_format">%1$d%%</string>
+    <string name="meter_watts_format">%1$.1f W</string>
+    <string name="meter_phase_with_current">%1$s • %2$s mA</string>
+
+    <!-- Charging Phases -->
+    <string name="phase_turbo_fast">Turbo Charging</string>
+    <string name="phase_fast">Fast Charging</string>
+    <string name="phase_standard">Standard Charging</string>
+    <string name="phase_wireless">Wireless Charging</string>
+    <string name="phase_full">Fully Charged</string>
+    <string name="phase_discharging">Discharging</string>
+
+    <!-- Plug Sources & Voltage Origins -->
+    <string name="plug_ac">AC</string>
+    <string name="plug_usb">USB</string>
+    <string name="plug_wireless">Wireless</string>
+    <string name="plug_dock">Dock</string>
+    <string name="plug_unplugged">Unplugged</string>
+    <string name="voltage_origin_vbus">Vbus • %1$s</string>
+    <string name="voltage_origin_vbat">Vbat • %1$s</string>
+    <string name="voltage_origin_vbat_dual">Vbat (2×) • %1$s</string>
+
+    <!-- 2x2 Telemetry Grid -->
+    <string name="telemetry_voltage">Voltage</string>
+    <string name="telemetry_current">Current</string>
+    <string name="telemetry_battery_temp">Battery Temp</string>
+    <string name="telemetry_session_energy">Session Energy</string>
+    <string name="telemetry_net_amps">Net %1$s A</string>
+    <string name="telemetry_elapsed_mm_ss">%1$dm %2$02ds elapsed</string>
+    <string name="telemetry_elapsed_hh_mm">%1$dh %2$02dm elapsed</string>
+    <string name="telemetry_elapsed_ss">%1$ds elapsed</string>
+
+    <!-- Thermal Zones -->
+    <string name="thermal_cold">Cold Battery</string>
+    <string name="thermal_optimal">Optimal Range</string>
+    <string name="thermal_warm">Warm • Monitor</string>
+    <string name="thermal_hot">Hot • Throttling Risk</string>
+
+    <!-- Action Controls -->
+    <string name="action_record_session">Record Session</string>
+    <string name="action_stop_recording">Stop Recording</string>
+    <string name="action_reset_peak">Reset Peak</string>
+    <string name="action_back">Back</string>
+    <string name="action_share_csv">Export CSV</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+    <string name="action_confirm_delete">Delete Session</string>
+
+    <!-- Meter Detail Sheets -->
+    <string name="sheet_current_title">Current Telemetry</string>
+    <string name="sheet_current_subtitle">Recent 60-second current flow and session extremes</string>
+    <string name="sheet_current_live">Live</string>
+    <string name="sheet_current_min">Min</string>
+    <string name="sheet_current_avg">Average</string>
+    <string name="sheet_current_max">Peak</string>
+    <string name="sheet_current_calibration_note">If your dual-cell phone reports half expected wattage, enable Dual-Cell Series (2×) in Settings.</string>
+    <string name="sheet_thermal_title">Thermal Diagnostics</string>
+    <string name="sheet_thermal_subtitle">Lithium-ion charging efficiency and longevity ranges</string>
+    <string name="sheet_thermal_range_cold">Below 15 °C — Lithium plating risk at high current</string>
+    <string name="sheet_thermal_range_optimal">15 °C – 38 °C — Optimal fast-charging window</string>
+    <string name="sheet_thermal_range_warm">38 °C – 42 °C — Elevated heat; charger may taper</string>
+    <string name="sheet_thermal_range_hot">Above 42 °C — High thermal stress; remove case</string>
+
+    <!-- Foreground Service Notification -->
+    <string name="notification_channel_name">Charging Session Recording</string>
+    <string name="notification_channel_desc">Displays live charging wattage and accumulated energy while recording a session.</string>
+    <string name="notification_title_recording">Recording Charging Session</string>
+    <string name="notification_body_format">%1$.1f W • %2$s mA • %3$d%% • %4$.2f Wh</string>
+    <string name="notification_action_stop">Stop</string>
+
+    <!-- History Screen -->
+    <string name="history_title">Session History</string>
+    <string name="history_stat_sessions">Sessions</string>
+    <string name="history_stat_peak">Highest Peak</string>
+    <string name="history_stat_energy">Total Energy</string>
+    <string name="history_empty_title">No recorded sessions yet</string>
+    <string name="history_empty_body">Plug in your charger and tap Record Session on the Meter tab to log wattage curves, energy delivery, and battery temperature.</string>
+    <string name="history_empty_cta">Open Meter</string>
+    <string name="history_level_delta">%1$d%% → %2$d%%</string>
+    <string name="history_peak_chip">Peak %1$.1f W</string>
+    <string name="history_avg_chip">Avg %1$.1f W</string>
+    <string name="history_session_active">Recording now</string>
+    <string name="history_delete_dialog_title">Delete recorded session?</string>
+    <string name="history_delete_dialog_body">This permanently removes the session and its telemetry curve from local storage.</string>
+
+    <!-- Session Detail Screen -->
+    <string name="session_detail_title">Session Detail</string>
+    <string name="session_detail_chart_title">Power &amp; Thermal Curve</string>
+    <string name="session_detail_legend_watts">Power (W)</string>
+    <string name="session_detail_legend_temp">Temp (%1$s)</string>
+    <string name="session_detail_peak_power">Peak Power</string>
+    <string name="session_detail_avg_power">Average Power</string>
+    <string name="session_detail_energy">Energy Added</string>
+    <string name="session_detail_max_temp">Peak Temp</string>
+    <string name="session_detail_charge_range">Charge Span</string>
+    <string name="session_detail_duration">Duration</string>
+    <string name="session_detail_samples_empty">Not enough samples were captured to plot a curve.</string>
+    <string name="session_export_chooser">Export charging session CSV</string>
+    <string name="session_export_failed">Could not export session CSV.</string>
+
+    <!-- Health Screen -->
+    <string name="health_title">Battery Health</string>
+    <string name="health_section_hardware">Hardware Telemetry</string>
+    <string name="health_section_guidance">Longevity Guidance</string>
+    <string name="health_status_label">Condition</string>
+    <string name="health_technology_label">Chemistry</string>
+    <string name="health_cycle_count_label">Cycle Count</string>
+    <string name="health_cycle_count_unavailable">Not reported by kernel</string>
+    <string name="health_charge_counter_label">Remaining Charge</string>
+    <string name="health_estimated_full_label">Est. Full Capacity</string>
+    <string name="health_design_capacity_label">Design Capacity</string>
+    <string name="health_design_capacity_unset">Not set (configure in Settings)</string>
+    <string name="health_capacity_ratio_format">%1$d mAh (%2$d%% of design)</string>
+    <string name="health_mah_format">%1$d mAh</string>
+    <string name="health_voltage_label">Cell Terminal Voltage</string>
+    <string name="health_temp_label">Current Temperature</string>
+    <string name="health_good">Good</string>
+    <string name="health_overheat">Overheat</string>
+    <string name="health_dead">Degraded / Dead</string>
+    <string name="health_over_voltage">Over Voltage</string>
+    <string name="health_cold">Cold</string>
+    <string name="health_unspecified_failure">Hardware Fault</string>
+    <string name="health_unknown">Unknown</string>
+    <string name="health_guidance_thermal_title">Keep charging under 38 °C</string>
+    <string name="health_guidance_thermal_body">Heat above 40 °C accelerates lithium-ion cathode wear faster than high wattage alone. Avoid heavy gaming while fast charging.</string>
+    <string name="health_guidance_window_title" formatted="false">Daily 20% – 80% window</string>
+    <string name="health_guidance_window_body" formatted="false">Holding cells at 4.4V+ (100%) overnight increases calendar aging. Unplugging near 80–85% preserves cycle life.</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_brand_subtitle">Precision Charging Telemetry • v%1$s</string>
+    <string name="settings_section_calibration">Calibration &amp; Hardware</string>
+    <string name="settings_section_recording">Session Recording</string>
+    <string name="settings_section_appearance">Appearance &amp; Units</string>
+    <string name="settings_default_scale">Default Gauge Scale</string>
+    <string name="settings_auto_scale">Auto-expand gauge scale</string>
+    <string name="settings_auto_scale_desc">Automatically step up from 30W → 60W → 120W when power exceeds current dial</string>
+    <string name="settings_sampling_rate">Sampling Interval</string>
+    <string name="settings_sampling_250">250 ms</string>
+    <string name="settings_sampling_500">500 ms</string>
+    <string name="settings_sampling_1000">1000 ms</string>
+    <string name="settings_dual_cell">Dual-Cell Series Battery (2×)</string>
+    <string name="settings_dual_cell_desc">Enable for 65W–120W dual-cell phones whose sensor reports single-cell current or voltage</string>
+    <string name="settings_current_unit">Current Sensor Unit</string>
+    <string name="settings_unit_auto">Auto</string>
+    <string name="settings_unit_ua">µA</string>
+    <string name="settings_unit_ma">mA</string>
+    <string name="settings_invert_polarity">Invert Current Polarity</string>
+    <string name="settings_invert_polarity_desc">Flip sign if your device reports negative current while charging</string>
+    <string name="settings_design_capacity">Design Capacity (mAh)</string>
+    <string name="settings_design_capacity_desc">Used on the Health tab to compare estimated capacity against factory spec</string>
+    <string name="settings_design_capacity_hint">e.g. 5000</string>
+    <string name="settings_design_capacity_error">Enter a capacity between 500 and 20,000 mAh</string>
+    <string name="settings_auto_stop_unplug">Auto-stop on unplug</string>
+    <string name="settings_auto_stop_unplug_desc">Finalize active recording automatically when charger is disconnected</string>
+    <string name="settings_theme_mode">Theme</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_dynamic_color">Material You Dynamic Color</string>
+    <string name="settings_dynamic_color_desc">Use wallpaper palette instead of 電荷Watt Teal &amp; Copper</string>
+    <string name="settings_temp_unit">Temperature Unit</string>
+    <string name="settings_temp_celsius">Celsius (°C)</string>
+    <string name="settings_temp_fahrenheit">Fahrenheit (°F)</string>
+
+    <!-- Snackbar / Feedback -->
+    <string name="snackbar_peak_reset">Peak wattage reset</string>
+    <string name="snackbar_recording_started">Recording charging session</string>
+    <string name="snackbar_recording_saved">Session saved to History</string>
+
+    <!-- Charging Speed Alerts -->
+    <string name="alert_channel_name">Charging Speed Alerts</string>
+    <string name="alert_channel_desc">Alerts for slow charging, fast-charge milestones, and sudden wattage drops.</string>
+    <string name="alert_slow_charge_title">Slow charging detected</string>
+    <string name="alert_slow_charge_body">Charging at %1$.1f W (below %2$d W target). Check cable, port, or adapter.</string>
+    <string name="alert_target_speed_title">Target speed reached</string>
+    <string name="alert_target_speed_body">Sustained charging at %1$.1f W (reached %2$d W milestone).</string>
+    <string name="alert_power_drop_title">Charging power dropped</string>
+    <string name="alert_power_drop_body">Power fell to %1$.1f W from %2$.1f W peak. Check battery temperature or cable.</string>
+    <string name="alert_dismiss_desc">Dismiss alert</string>
+
+    <!-- Settings: Charging Speed Alerts -->
+    <string name="settings_section_alerts">Charging Speed Alerts</string>
+    <string name="settings_alerts_enable">Enable Speed Alerts</string>
+    <string name="settings_alerts_enable_desc">Notify on slow charging, target wattage milestones, or sudden power drops</string>
+    <string name="settings_alerts_slow_threshold">Slow Charge Threshold</string>
+    <string name="settings_alerts_target_speed">Fast-Charge Milestone</string>
+    <string name="settings_alerts_off">Off</string>
+    <string name="settings_alerts_power_drop">Power Drop Alert</string>
+    <string name="settings_alerts_power_drop_desc" formatted="false">Warn if charging drops by 50% or more from peak before 80% battery</string>
+</resources>
