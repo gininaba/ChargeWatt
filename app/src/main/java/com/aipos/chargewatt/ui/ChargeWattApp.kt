@@ -1,5 +1,20 @@
 package com.aipos.chargewatt.ui
 
+import android.animation.ValueAnimator
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
@@ -23,10 +38,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -35,6 +52,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.aipos.chargewatt.ui.components.StatusBarProtection
+import com.aipos.chargewatt.ui.components.WhatsNewSheet
 import com.aipos.chargewatt.ui.health.HealthRoute
 import com.aipos.chargewatt.ui.history.HistoryRoute
 import com.aipos.chargewatt.ui.history.SessionComparisonRoute
@@ -55,6 +73,8 @@ private const val KEY_RESTORE_SESSION_ID = "restore_selected_session_id"
 @Composable
 fun ChargeWattApp(
     modifier: Modifier = Modifier,
+    showWhatsNew: Boolean = false,
+    onDismissWhatsNew: () -> Unit = {},
 ) {
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -62,6 +82,7 @@ fun ChargeWattApp(
     val currentDestination = backStackEntry?.destination
     val colorScheme = MaterialTheme.colorScheme
     val navSuiteState = rememberNavigationSuiteScaffoldState()
+    val reducedMotion = !ValueAnimator.areAnimatorsEnabled()
 
     val suiteItemColors = NavigationSuiteDefaults.itemColors(
         navigationBarItemColors = NavigationBarItemDefaults.colors(
@@ -145,24 +166,54 @@ fun ChargeWattApp(
                         TopLevelDestination.HEALTH -> currentDestination?.hasRoute<HealthDest>() == true
                         TopLevelDestination.SETTINGS -> currentDestination?.hasRoute<SettingsDest>() == true
                     }
+                    val isExactTabRoot = when (dest) {
+                        TopLevelDestination.METER -> currentDestination?.hasRoute<MeterDest>() == true
+                        TopLevelDestination.HISTORY -> currentDestination?.hasRoute<HistoryDest>() == true
+                        TopLevelDestination.HEALTH -> currentDestination?.hasRoute<HealthDest>() == true
+                        TopLevelDestination.SETTINGS -> currentDestination?.hasRoute<SettingsDest>() == true
+                    }
                     item(
                         selected = isSelected,
                         onClick = {
-                            navController.navigate(dest.route) {
-                                popUpTo(navController.graph.findStartDestination().id) {
-                                    saveState = true
+                            if (!isExactTabRoot) {
+                                navController.navigate(dest.route) {
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
                                 }
-                                launchSingleTop = true
-                                restoreState = true
                             }
                         },
                         icon = {
-                            Icon(
-                                painter = painterResource(
-                                    if (isSelected) dest.filledIconRes else dest.outlinedIconRes
-                                ),
-                                contentDescription = null,
+                            val iconScale by animateFloatAsState(
+                                targetValue = if (isSelected) 1.08f else 1.0f,
+                                animationSpec = if (reducedMotion) {
+                                    snap()
+                                } else {
+                                    spring(
+                                        dampingRatio = 0.65f,
+                                        stiffness = Spring.StiffnessMedium,
+                                    )
+                                },
+                                label = "nav_icon_scale_${dest.name}",
                             )
+                            Crossfade(
+                                targetState = isSelected,
+                                animationSpec = if (reducedMotion) snap() else tween(160),
+                                label = "nav_icon_swap_${dest.name}",
+                                modifier = Modifier.graphicsLayer {
+                                    scaleX = iconScale
+                                    scaleY = iconScale
+                                },
+                            ) { selected ->
+                                Icon(
+                                    painter = painterResource(
+                                        if (selected) dest.filledIconRes else dest.outlinedIconRes
+                                    ),
+                                    contentDescription = null,
+                                )
+                            }
                         },
                         label = {
                             Text(
@@ -190,6 +241,66 @@ fun ChargeWattApp(
                         navController = navController,
                         startDestination = MeterDest,
                         modifier = Modifier.fillMaxSize(),
+                        enterTransition = {
+                            if (reducedMotion) {
+                                EnterTransition.None
+                            } else if (isDetailRoute(targetState.destination)) {
+                                slideInHorizontally(
+                                    animationSpec = tween(280, easing = FastOutSlowInEasing),
+                                    initialOffsetX = { (it * 0.22f).toInt() },
+                                ) + fadeIn(tween(210, easing = FastOutSlowInEasing))
+                            } else {
+                                val fromIdx = topLevelTabIndex(initialState.destination)
+                                val toIdx = topLevelTabIndex(targetState.destination)
+                                val dir = if (toIdx >= fromIdx) 1 else -1
+                                slideInHorizontally(
+                                    animationSpec = tween(240, easing = FastOutSlowInEasing),
+                                    initialOffsetX = { (it * 0.06f * dir).toInt() },
+                                ) + fadeIn(tween(200, delayMillis = 30, easing = FastOutSlowInEasing))
+                            }
+                        },
+                        exitTransition = {
+                            if (reducedMotion) {
+                                ExitTransition.None
+                            } else if (isDetailRoute(targetState.destination)) {
+                                slideOutHorizontally(
+                                    animationSpec = tween(260, easing = FastOutSlowInEasing),
+                                    targetOffsetX = { -(it * 0.08f).toInt() },
+                                ) + fadeOut(tween(160, easing = LinearOutSlowInEasing))
+                            } else {
+                                val fromIdx = topLevelTabIndex(initialState.destination)
+                                val toIdx = topLevelTabIndex(targetState.destination)
+                                val dir = if (toIdx >= fromIdx) 1 else -1
+                                slideOutHorizontally(
+                                    animationSpec = tween(180, easing = FastOutSlowInEasing),
+                                    targetOffsetX = { (-it * 0.04f * dir).toInt() },
+                                ) + fadeOut(tween(120, easing = LinearOutSlowInEasing))
+                            }
+                        },
+                        popEnterTransition = {
+                            if (reducedMotion) {
+                                EnterTransition.None
+                            } else if (isDetailRoute(initialState.destination)) {
+                                slideInHorizontally(
+                                    animationSpec = tween(260, easing = FastOutSlowInEasing),
+                                    initialOffsetX = { -(it * 0.08f).toInt() },
+                                ) + fadeIn(tween(200, easing = FastOutSlowInEasing))
+                            } else {
+                                fadeIn(tween(180, easing = FastOutSlowInEasing))
+                            }
+                        },
+                        popExitTransition = {
+                            if (reducedMotion) {
+                                ExitTransition.None
+                            } else if (isDetailRoute(initialState.destination)) {
+                                slideOutHorizontally(
+                                    animationSpec = tween(240, easing = FastOutSlowInEasing),
+                                    targetOffsetX = { (it * 0.22f).toInt() },
+                                ) + fadeOut(tween(150, easing = LinearOutSlowInEasing))
+                            } else {
+                                fadeOut(tween(120, easing = LinearOutSlowInEasing))
+                            }
+                        },
                     ) {
                         composable<MeterDest> {
                             MeterRoute(
@@ -253,5 +364,23 @@ fun ChargeWattApp(
                 }
             }
         }
+
+        if (showWhatsNew) {
+            WhatsNewSheet(onDismiss = onDismissWhatsNew)
+        }
     }
 }
+
+private fun topLevelTabIndex(destination: NavDestination): Int = when {
+    destination.hasRoute<MeterDest>() -> 0
+    destination.hasRoute<HistoryDest>() ||
+        destination.hasRoute<SessionDetailDest>() ||
+        destination.hasRoute<SessionComparisonDest>() -> 1
+    destination.hasRoute<HealthDest>() -> 2
+    destination.hasRoute<SettingsDest>() -> 3
+    else -> 0
+}
+
+private fun isDetailRoute(destination: NavDestination): Boolean =
+    destination.hasRoute<SessionDetailDest>() ||
+        destination.hasRoute<SessionComparisonDest>()

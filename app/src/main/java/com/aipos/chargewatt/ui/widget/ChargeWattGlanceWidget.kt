@@ -51,6 +51,7 @@ import com.aipos.chargewatt.R
 import com.aipos.chargewatt.data.preferences.PreferencesRepository
 import com.aipos.chargewatt.data.repository.MeterRepository
 import com.aipos.chargewatt.domain.meter.PowerCalculator
+import com.aipos.chargewatt.domain.model.PlugSource
 import com.aipos.chargewatt.domain.model.TemperatureUnit
 import com.aipos.chargewatt.domain.model.UserPreferences
 import com.aipos.chargewatt.service.ChargingSessionService
@@ -60,6 +61,7 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -83,6 +85,7 @@ internal data class WidgetTelemetrySnapshot(
     val tempCelsius: Double,
     val isCharging: Boolean,
     val isFull: Boolean,
+    val isPluggedIn: Boolean,
     val isRecording: Boolean,
     val temperatureUnit: TemperatureUnit,
     val useDynamicColor: Boolean,
@@ -148,6 +151,7 @@ class ChargeWattGlanceWidget : GlanceAppWidget() {
                 tempCelsius = live.tempCelsius,
                 isCharging = live.isCharging,
                 isFull = live.isFull,
+                isPluggedIn = live.plugSource != PlugSource.UNPLUGGED,
                 isRecording = live.isRecording,
                 temperatureUnit = prefs.temperatureUnit,
                 useDynamicColor = prefs.useDynamicColor,
@@ -168,6 +172,8 @@ class ChargeWattGlanceWidget : GlanceAppWidget() {
         ) ?: BatteryManager.BATTERY_STATUS_UNKNOWN
         val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING
         val isFull = status == BatteryManager.BATTERY_STATUS_FULL
+        val plugged = batteryIntent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+        val isPluggedIn = plugged != 0
         val voltageMv = batteryIntent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0
         val voltageVolts = if (voltageMv > 100) voltageMv / 1000.0 else voltageMv.toDouble()
         val tempCelsius = (batteryIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10.0
@@ -182,7 +188,7 @@ class ChargeWattGlanceWidget : GlanceAppWidget() {
             unitMode = prefs.currentUnitMode,
             invertPolarity = prefs.invertPolarity,
             autoMicroampLatch = PowerCalculator.isMicroampReading(rawCurrent, isFull),
-            autoInvertedPolarityLatch = false,
+            autoInvertedPolarityLatch = if (prefs.invertPolarity) false else (prefs.detectedInvertedPolarity ?: false),
         )
         val watts = PowerCalculator.computeWatts(
             voltageVolts = voltageVolts,
@@ -196,6 +202,7 @@ class ChargeWattGlanceWidget : GlanceAppWidget() {
             tempCelsius = tempCelsius,
             isCharging = isCharging,
             isFull = isFull,
+            isPluggedIn = isPluggedIn,
             isRecording = false,
             temperatureUnit = prefs.temperatureUnit,
             useDynamicColor = prefs.useDynamicColor,
@@ -206,8 +213,12 @@ class ChargeWattGlanceWidget : GlanceAppWidget() {
         private const val LIVE_SNAPSHOT_MAX_AGE_MS = 10_000L
 
         suspend fun requestUpdate(context: Context) {
-            runCatching {
+            try {
                 ChargeWattGlanceWidget().updateAll(context.applicationContext)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                // Ignore transient Glance update failures when no widget is pinned
             }
         }
     }
@@ -225,12 +236,13 @@ private fun ChargeWattWidgetContent(snapshot: WidgetTelemetrySnapshot) {
         snapshot.isRecording -> context.getString(R.string.widget_recording)
         snapshot.isFull -> context.getString(R.string.widget_full)
         snapshot.isCharging -> context.getString(R.string.widget_charging)
+        snapshot.isPluggedIn -> context.getString(R.string.widget_plugged_idle)
         else -> context.getString(R.string.widget_on_battery)
     }
 
     val accentColor = when {
         snapshot.isRecording -> GlanceTheme.colors.error
-        snapshot.isCharging -> GlanceTheme.colors.primary
+        snapshot.isCharging || snapshot.isPluggedIn -> GlanceTheme.colors.primary
         else -> GlanceTheme.colors.onSurfaceVariant
     }
 

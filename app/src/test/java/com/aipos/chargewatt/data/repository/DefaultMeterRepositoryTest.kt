@@ -7,6 +7,8 @@ import com.aipos.chargewatt.data.local.LifetimeAggregateRow
 import com.aipos.chargewatt.data.local.TelemetrySampleEntity
 import com.aipos.chargewatt.data.meter.BatteryTelemetrySource
 import com.aipos.chargewatt.data.preferences.PreferencesRepository
+import com.aipos.chargewatt.domain.model.BatteryChemistry
+import com.aipos.chargewatt.domain.model.ChargingPhase
 import com.aipos.chargewatt.domain.model.ChargingSpeedAlert
 import com.aipos.chargewatt.domain.model.CurrentUnitMode
 import com.aipos.chargewatt.domain.model.GaugeScale
@@ -150,6 +152,7 @@ class DefaultMeterRepositoryTest {
         val snap = repo.liveTelemetry.value
         assertEquals(-400.0, snap.currentMa, 0.1)
         assertEquals(0.0, snap.sessionEnergyWh, 1e-6)
+        assertEquals(ChargingPhase.PLUGGED_IDLE, snap.chargingPhase)
 
         collectJob.cancel()
         appScope.cancel()
@@ -289,6 +292,89 @@ class DefaultMeterRepositoryTest {
         collectJob.cancel()
         appScope.cancel()
     }
+
+    @Test
+    fun recording_autoStopsOnUnplugEvenAfterReachingFullOrTwoStepPmicDetach() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val appScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val source = FakeTelemetrySource()
+        val prefs = InMemoryPreferencesRepository()
+        val dao = InMemoryChargingSessionDao()
+        val notifier = RecordingSpeedAlertNotifier()
+        val repo = DefaultMeterRepository(source, prefs, dao, notifier, appScope)
+
+        val collectJob = launch(dispatcher) { repo.liveTelemetry.collect {} }
+        advanceUntilIdle()
+
+        source.emit(makeReading(timestampEpochMs = 7_000_000L, rawCurrent = 4_000_000L, levelPercent = 99))
+        advanceUntilIdle()
+        val sessionId = repo.startRecording()
+        advanceUntilIdle()
+
+        // Battery hits 100% FULL (isCharging becomes false while still plugged into AC)
+        source.emit(
+            makeReading(
+                timestampEpochMs = 7_020_000L,
+                rawCurrent = 10_000L,
+                isCharging = false,
+                isFull = true,
+                plugSource = PlugSource.AC,
+                levelPercent = 100,
+            )
+        )
+        advanceUntilIdle()
+        assertTrue(repo.liveTelemetry.value.isRecording)
+
+        // Later user unplugs cable directly -> must STILL auto-stop recording!
+        repo.recordingEvents.test {
+            source.emit(
+                makeReading(
+                    timestampEpochMs = 7_040_000L,
+                    rawCurrent = -300_000L,
+                    isCharging = false,
+                    isFull = false,
+                    plugSource = PlugSource.UNPLUGGED,
+                    levelPercent = 100,
+                )
+            )
+            advanceUntilIdle()
+            assertEquals(RecordingEvent.AutoStoppedOnUnplug, awaitItem())
+        }
+        assertFalse(repo.liveTelemetry.value.isRecording)
+        assertFalse(dao.getSessionById(sessionId)!!.isActive)
+
+        collectJob.cancel()
+        appScope.cancel()
+    }
+
+    @Test
+    fun coldStartPluggedIn_detectsInvertedKernelPolarityOnSustainedHighAcCurrent() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val appScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val source = FakeTelemetrySource()
+        val prefs = InMemoryPreferencesRepository()
+        val dao = InMemoryChargingSessionDao()
+        val notifier = RecordingSpeedAlertNotifier()
+        val repo = DefaultMeterRepository(source, prefs, dao, notifier, appScope)
+
+        val collectJob = launch(dispatcher) { repo.liveTelemetry.collect {} }
+        advanceUntilIdle()
+
+        // 3 consecutive fast-charge AC samples with negative rawCurrent (-4.5A) on inverted kernel
+        source.emit(makeReading(timestampEpochMs = 8_000_000L, rawCurrent = -4_500_000L, isCharging = true, plugSource = PlugSource.AC))
+        advanceUntilIdle()
+        source.emit(makeReading(timestampEpochMs = 8_001_000L, rawCurrent = -4_500_000L, isCharging = true, plugSource = PlugSource.AC))
+        advanceUntilIdle()
+        source.emit(makeReading(timestampEpochMs = 8_002_000L, rawCurrent = -4_500_000L, isCharging = true, plugSource = PlugSource.AC))
+        advanceUntilIdle()
+
+        val snap = repo.liveTelemetry.value
+        assertEquals(4500.0, snap.currentMa, 0.1)
+        assertTrue(snap.chargingPhase != ChargingPhase.DISCHARGING && snap.chargingPhase != ChargingPhase.PLUGGED_IDLE)
+
+        collectJob.cancel()
+        appScope.cancel()
+    }
 }
 
 private class FakeTelemetrySource : BatteryTelemetrySource {
@@ -299,7 +385,15 @@ private class FakeTelemetrySource : BatteryTelemetrySource {
 
 private class RecordingSpeedAlertNotifier : SpeedAlertNotifier {
     val alerts = mutableListOf<ChargingSpeedAlert>()
-    override fun notify(alert: ChargingSpeedAlert, temperatureUnit: TemperatureUnit) {
+    override fun notify(
+        alert: ChargingSpeedAlert,
+        temperatureUnit: TemperatureUnit,
+        highPrioritySafety: Boolean,
+        automationBroadcastEnabled: Boolean,
+        levelPercent: Int,
+        watts: Double,
+        tempCelsius: Double,
+    ) {
         alerts += alert
     }
 }
@@ -327,6 +421,12 @@ private class InMemoryPreferencesRepository : PreferencesRepository {
     override suspend fun setSpeedDropAlertEnabled(enabled: Boolean) = _prefs.update { it.copy(speedDropAlertEnabled = enabled) }
     override suspend fun setChargeLimitTargetPct(percent: Int?) = _prefs.update { it.copy(chargeLimitTargetPct = percent) }
     override suspend fun setHighTempAlertEnabled(enabled: Boolean) = _prefs.update { it.copy(highTempAlertEnabled = enabled) }
+    override suspend fun setHighTempThresholdCelsius(celsius: Int) = _prefs.update { it.copy(highTempThresholdCelsius = celsius) }
+    override suspend fun setHighPrioritySafetyAlerts(enabled: Boolean) = _prefs.update { it.copy(highPrioritySafetyAlerts = enabled) }
+    override suspend fun setAutomationBroadcastEnabled(enabled: Boolean) = _prefs.update { it.copy(automationBroadcastEnabled = enabled) }
+    override suspend fun setBatteryChemistry(chemistry: BatteryChemistry) = _prefs.update { it.copy(batteryChemistry = chemistry) }
+    override suspend fun setDetectedInvertedPolarity(inverted: Boolean) = _prefs.update { it.copy(detectedInvertedPolarity = inverted) }
+    override suspend fun setLastSeenWhatsNewId(releaseId: Int) = _prefs.update { it.copy(lastSeenWhatsNewId = releaseId) }
 }
 
 private class InMemoryChargingSessionDao : ChargingSessionDao {
@@ -428,6 +528,10 @@ private class InMemoryChargingSessionDao : ChargingSessionDao {
     override suspend fun insertSample(sample: TelemetrySampleEntity) {
         val saved = sample.copy(id = if (sample.id == 0L) nextSampleId++ else sample.id)
         samples.update { it + saved }
+    }
+
+    override suspend fun insertSamples(samples: List<TelemetrySampleEntity>) {
+        samples.forEach { insertSample(it) }
     }
 
     override suspend fun deleteSessionById(sessionId: Long) {

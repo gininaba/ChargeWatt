@@ -1,24 +1,28 @@
-# 電荷Watt (ChargeWatt) v1.0.0
+# 電荷Watt (ChargeWatt) v1.1.0
 
-First stable open-source release of **電荷Watt (ChargeWatt)** — a 100% offline, ad-free Android charging wattage meter, lock-screen session recorder, charger comparator, and battery health inspector built with Jetpack Compose and Material You.
-
----
-
-## Highlights
-
-- **Live Analog Wattage Meter**: Custom 240° Compose `Canvas` galvanometer with `30W / 60W / 120W` scales, Peak Hold marker, spring needle physics, reduced-motion support, and Material You Dynamic Color (with a Cobalt Volt & Solar Amber fallback).
-- **Hardware Telemetry & Calibration**: Live power (`W`), battery/USB voltage (`Vbat` / `Vbus`), signed current (`mA` / `A` + interactive 60-second scrubbable sparkline), battery temperature (`°C` / `°F`), session energy (`Wh`), time-to-full estimation, sticky `µA`/`mA` auto-detection, polarity inversion, and **Dual-Cell Series Battery (`2×`)** mode for 65W–120W phones.
-- **Lock-Screen Recording, Quick Settings Tile & Home-Screen Widget**: Record charging curves while the screen is off with optional foreground **auto-record on plug-in**, **accidental short-unplug (`< 15s`) discard**, a live Quick Settings tile, and a responsive Material You **Jetpack Glance home-screen widget**.
-- **Side-by-Side Charger Comparison & Tagging**: Tag sessions by charger/cable, filter history by tag, overlay two sessions' Power or Temperature curves on an elapsed-time axis with touch-to-scrub `Δ` deltas, and inspect a side-by-side benchmark table.
-- **Charging Alerts & Safety Limits**: Slow-charge warnings (with 15s PD/PPS warm-up and CV-taper suppression above 85% SoC), fast-charge milestones, mid-charge power-drop alerts, **Charge Limit Reminders (`80% / 85% / 90%`)**, and **High Battery Temperature Alerts (`>= 42 °C` sustained 10s)**.
-- **Open Exports & Zero Tracking**: Export per-session CSVs (with `charger_tag` and `notes`), all-sessions benchmark summary CSVs, or full JSON backups. Requests **no `INTERNET` permission**, contains **no ads**, and sends **zero telemetry**.
+Feature and reliability update for **電荷Watt (ChargeWatt)** — fixing background auto-stop and plugged-in status quirks, adding configurable thermal & safety alerts (inspired by Issue #1), Silicon-Carbon (`Si-C`) battery profiles, JSON backup restore, a charger leaderboard, and refreshed splash & navigation motion.
 
 ---
 
-## Calibration Tip
+## Bug Fixes
 
-- **65W–120W dual-cell phones** (OnePlus, Xiaomi, Oppo, Realme, etc.): If reported wattage appears to be half your charger's output, enable **Settings → Calibration & Hardware → Dual-Cell Series Battery (2×)**.
-- **Inverted current sign**: If your phone reports negative current while actively charging, enable **Invert Current Polarity** in **Settings**.
+- **Reliable Background Auto-Stop on Unplug**: `AndroidBatteryTelemetrySource` now listens to `ACTION_POWER_CONNECTED` / `ACTION_POWER_DISCONNECTED` and always queries live sticky battery telemetry on every polling tick, while `DefaultMeterRepository` tracks plug-source transitions (`PlugSource`) directly. Auto-stop now finalizes recordings reliably while the screen is off, after reaching 100% Full, during OEM 80% charge holds, or on two-step PMIC detach.
+- **Accurate `Plugged • Idle` Status**: Added `ChargingPhase.PLUGGED_IDLE` (across Meter, Quick Settings Tile, and Glance Widget) plus persisted auto-polarity detection with a cold-start AC charging fallback so plugged-in bypass charging, PD handshakes, and charge holds no longer display as **Discharging** / **On Battery**.
+- **Foreground Service Widget Sync**: Fixed a coroutine self-cancellation race in `ChargingSessionService` so the home-screen widget updates reliably on auto-stop.
+- **UI & Chart Polish**: Fixed stale scrub-state closures in the 60-second Current sparkline, aligned horizontal touch coordinates on `SessionComparisonChart`, rounded Fahrenheit alert thresholds accurately, and prevented accidental swipe-to-dismiss while scrolling modal sheets.
+
+---
+
+## New Features
+
+- **Configurable High-Temperature Alert (`36 / 38 / 40 / 42 °C`)**: Lowered the default thermal warning to **`40 °C`** with selectable `36 °C / 38 °C / 40 °C / 42 °C` presets (formatted in `°C` or `°F`) in **Settings → Charging Speed Alerts**.
+- **Audible Safety Alerts (`IMPORTANCE_HIGH`)**: Optional high-priority notification channel with sound and vibration for **Charge Limit** and **High Temperature** warnings.
+- **Automation Broadcasts (Tasker / MacroDroid / Smart Plugs)**: Optional `com.aipos.chargewatt.ACTION_ALERT_TRIGGERED` broadcast with `alert_type`, `temp_c`, `soc_pct`, `watts`, and `timestamp_ms` extras—enabling rootless smart-plug cutoffs at your charge or temperature limit with zero internet permission.
+- **Silicon-Carbon (`Si-C`) Battery Chemistry Profile**: Select `Auto`, `Si-C`, `Li-ion`, `Li-Po`, or `LiFePO4` in **Settings → Calibration & Hardware** for accurate **Health** labeling and tailored `Si-C` anode longevity guidance (with an explanatory kernel note when `Auto` reports `Li-ion`).
+- **JSON Backup Import & Restore**: Restore previously exported `chargewatt_backup.json` archives from **History** (including from the empty state) via Android’s document picker with automatic duplicate-session deduplication.
+- **Charger & Cable Leaderboard**: Rank tagged chargers and cables in **History** by average wattage, peak wattage, session count, and average peak temperature; tap any entry to filter sessions.
+- **Thermal-Throttle Shading & Session Analytics**: **Session Detail** now shades intervals on the Power & Thermal curve where temperature reached your thermal threshold, and adds **Time ≥ threshold** and **Charge Rate (`+% / 10m`)** rows.
+- **Theme-Aware Splash Screen, Directional Tab Motion & What's New Sheet**: Crisp black/white splash logos adapting automatically to Light and Dark themes, faster 240 ms Material 3 Shared-Axis X tab transitions, and a one-time **What's New** bottom sheet (re-openable from **Settings → About**).
 
 ---
 
@@ -28,13 +32,13 @@ First stable open-source release of **電荷Watt (ChargeWatt)** — a 100% offli
 2. *(Optional)* Verify the APK signing certificate before installing:
    - **Signing Scheme**: APK Signature Scheme v3 (2048-bit RSA)
    - **Certificate SHA-256**: `bffd34c54d795e46c9f138b7fce3485e1ed23dc21dd83cf60c2556da1f8189fa`
-   - **F-Droid Clean**: Built with `dependenciesInfo { includeInApk = false }` (zero Google `DependencyInfoBlock`, zero proprietary libraries).
+   - **F-Droid Clean**: Built with `dependenciesInfo { includeInApk = false }` (zero Google `DependencyInfoBlock`, zero proprietary libraries, zero `INTERNET` permission).
 
 ---
 
 ## Support Development
 
-ChargeWatt is free and open-source under **GNU GPL-3.0**. If you find it useful for testing chargers and cables, optional donations help support ongoing updates:
+ChargeWatt is free and open-source under **GNU GPL-3.0**. If it helps you test chargers and cables, optional donations help support ongoing updates:
 
 - [GitHub Sponsors](https://github.com/sponsors/gininaba/)
 - [Buy Me a Coffee](https://buymeacoffee.com/gininaba2)

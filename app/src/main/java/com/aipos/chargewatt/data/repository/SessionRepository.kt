@@ -6,6 +6,7 @@ import androidx.core.content.FileProvider
 import com.aipos.chargewatt.data.local.ChargingSessionDao
 import com.aipos.chargewatt.data.local.ChargingSessionEntity
 import com.aipos.chargewatt.data.local.TelemetrySampleEntity
+import com.aipos.chargewatt.domain.model.BackupImportResult
 import com.aipos.chargewatt.domain.model.ChargingSessionSummary
 import com.aipos.chargewatt.domain.model.LifetimeStats
 import com.aipos.chargewatt.domain.model.PlugSource
@@ -31,6 +32,7 @@ interface SessionRepository {
     suspend fun exportSessionToCsvUri(sessionId: Long): Result<Uri>
     suspend fun exportAllSessionsSummaryCsvUri(): Result<Uri>
     suspend fun exportFullJsonBackupUri(): Result<Uri>
+    suspend fun importFullJsonBackup(uri: Uri): Result<BackupImportResult>
 }
 
 @Singleton
@@ -141,6 +143,77 @@ class LocalSessionRepository @Inject constructor(
                 )
             }
         }
+
+    override suspend fun importFullJsonBackup(uri: Uri): Result<BackupImportResult> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val jsonText = context.contentResolver.openInputStream(uri)?.use { stream ->
+                    stream.bufferedReader(Charsets.UTF_8).readText()
+                } ?: error("Unable to read selected backup file")
+                importFullJsonArchiveText(jsonText)
+            }
+        }
+
+    internal suspend fun importFullJsonArchiveText(jsonText: String): BackupImportResult {
+        val archive = SessionCsvFormatter.parseFullJsonArchive(jsonText)
+        require(archive.schemaVersion >= 1) { "Unsupported backup schema version ${archive.schemaVersion}" }
+        val existingKeys = dao.getAllSessions()
+            .map { Triple(it.startTimeEpochMs, it.startLevelPct, it.endLevelPct) }
+            .toMutableSet()
+
+        var imported = 0
+        var skipped = 0
+
+        for (dto in archive.sessions) {
+            val key = Triple(dto.startTimeEpochMs, dto.startLevelPct, dto.endLevelPct)
+            if (key in existingKeys) {
+                skipped += 1
+                continue
+            }
+            val cleanPlug = runCatching { PlugSource.valueOf(dto.plugSource).name }
+                .getOrDefault(PlugSource.AC.name)
+            val resolvedEndMs = dto.endTimeEpochMs
+                ?: dto.samples.lastOrNull()?.timestampEpochMs
+                ?: dto.startTimeEpochMs
+            val insertedId = dao.insertSession(
+                ChargingSessionEntity(
+                    id = 0L,
+                    startTimeEpochMs = dto.startTimeEpochMs,
+                    endTimeEpochMs = resolvedEndMs,
+                    startLevelPct = dto.startLevelPct.coerceIn(0, 100),
+                    endLevelPct = dto.endLevelPct.coerceIn(0, 100),
+                    peakWatts = dto.peakWatts.takeIf { it.isFinite() }?.coerceAtLeast(0.0) ?: 0.0,
+                    avgWatts = dto.avgWatts.takeIf { it.isFinite() }?.coerceAtLeast(0.0) ?: 0.0,
+                    maxTempCelsius = dto.maxTempCelsius.takeIf { it.isFinite() } ?: 25.0,
+                    accumulatedWh = dto.accumulatedWh.takeIf { it.isFinite() }?.coerceAtLeast(0.0) ?: 0.0,
+                    plugSourceName = cleanPlug,
+                    sampleCount = dto.samples.size.coerceAtLeast(dto.sampleCount),
+                    isActive = false,
+                    chargerTag = dto.chargerTag?.trim()?.takeIf { it.isNotEmpty() },
+                    notes = dto.notes?.trim()?.takeIf { it.isNotEmpty() },
+                )
+            )
+            if (dto.samples.isNotEmpty()) {
+                dao.insertSamples(
+                    dto.samples.map { s ->
+                        TelemetrySampleEntity(
+                            id = 0L,
+                            sessionId = insertedId,
+                            timestampEpochMs = s.timestampEpochMs,
+                            watts = s.watts.takeIf { it.isFinite() }?.coerceAtLeast(0.0) ?: 0.0,
+                            voltageVolts = s.voltageVolts.takeIf { it.isFinite() }?.coerceAtLeast(0.0) ?: 0.0,
+                            currentMa = s.currentMa.takeIf { it.isFinite() } ?: 0.0,
+                            tempCelsius = s.tempCelsius.takeIf { it.isFinite() } ?: 25.0,
+                            levelPct = s.levelPct.coerceIn(0, 100),
+                        )
+                    }
+                )
+            }
+            existingKeys += key
+            imported += 1
+        }
+        return BackupImportResult(importedCount = imported, skippedDuplicates = skipped)
+    }
 }
 
 internal fun ChargingSessionEntity.toSummary(): ChargingSessionSummary = ChargingSessionSummary(

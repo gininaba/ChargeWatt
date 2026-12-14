@@ -43,6 +43,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aipos.chargewatt.R
 import com.aipos.chargewatt.domain.meter.PowerCalculator
+import com.aipos.chargewatt.domain.model.BatteryChemistry
 import com.aipos.chargewatt.domain.model.TemperatureUnit
 import com.aipos.chargewatt.domain.model.ThermalZone
 import com.aipos.chargewatt.ui.meter.thermalZoneLabel
@@ -199,10 +200,32 @@ fun HealthScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
+                        val chemistryDisplay = when (state.batteryChemistry) {
+                            BatteryChemistry.AUTO -> telemetry.technology.ifBlank { stringResource(R.string.health_unknown) }
+                            BatteryChemistry.SI_C -> stringResource(R.string.health_chemistry_sic_value)
+                            BatteryChemistry.LI_ION -> stringResource(R.string.health_chemistry_li_ion_value)
+                            BatteryChemistry.LI_PO -> stringResource(R.string.health_chemistry_li_po_value)
+                            BatteryChemistry.LIFEPO4 -> stringResource(R.string.health_chemistry_lifepo4_value)
+                        }
                         DiagnosticRow(
                             label = stringResource(R.string.health_technology_label),
-                            value = telemetry.technology.ifBlank { stringResource(R.string.health_unknown) },
+                            value = chemistryDisplay,
+                            valueColor = if (state.batteryChemistry == BatteryChemistry.SI_C) {
+                                colorScheme.primary
+                            } else {
+                                colorScheme.onSurface
+                            },
                         )
+                        if (state.batteryChemistry == BatteryChemistry.AUTO &&
+                            telemetry.technology.equals("Li-ion", ignoreCase = true)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.health_chemistry_kernel_note),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                            )
+                        }
                         HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.35f))
 
                         DiagnosticRow(
@@ -322,6 +345,21 @@ fun HealthScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = colorScheme.onSurfaceVariant,
                             )
+                        }
+                        if (state.batteryChemistry == BatteryChemistry.SI_C) {
+                            HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.35f))
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = stringResource(R.string.health_guidance_sic_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = stringResource(R.string.health_guidance_sic_body),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }

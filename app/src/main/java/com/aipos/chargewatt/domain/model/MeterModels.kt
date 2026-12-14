@@ -18,7 +18,16 @@ enum class ChargingPhase {
     STANDARD,
     WIRELESS,
     FULL,
+    PLUGGED_IDLE,
     DISCHARGING,
+}
+
+enum class BatteryChemistry {
+    AUTO,
+    SI_C,
+    LI_ION,
+    LI_PO,
+    LIFEPO4,
 }
 
 enum class ThermalZone {
@@ -172,6 +181,12 @@ data class UserPreferences(
     val speedDropAlertEnabled: Boolean = true,
     val chargeLimitTargetPct: Int? = null,
     val highTempAlertEnabled: Boolean = true,
+    val highTempThresholdCelsius: Int = 40,
+    val highPrioritySafetyAlerts: Boolean = false,
+    val automationBroadcastEnabled: Boolean = false,
+    val batteryChemistry: BatteryChemistry = BatteryChemistry.AUTO,
+    val detectedInvertedPolarity: Boolean? = null,
+    val lastSeenWhatsNewId: Int = 0,
 ) {
     val cellMultiplier: Int
         get() = if (dualCellMode) 2 else 1
@@ -223,5 +238,27 @@ data class LifetimeStats(
     val sessionCount: Int = 0,
     val highestPeakWatts: Double = 0.0,
     val totalEnergyWh: Double = 0.0,
+)
+
+@Immutable
+data class ChargerBenchmarkEntry(
+    val chargerTag: String,
+    val sessionCount: Int,
+    val peakWatts: Double,
+    val avgWatts: Double,
+    val avgMaxTempCelsius: Double,
+)
+
+@Immutable
+data class BackupImportResult(
+    val importedCount: Int,
+    val skippedDuplicates: Int,
+)
+
+@Immutable
+data class SessionAnalytics(
+    val chargeRatePctPer10Min: Double?,
+    val warmThrottleSeconds: Long,
+    val warmThresholdCelsius: Double,
 )
 

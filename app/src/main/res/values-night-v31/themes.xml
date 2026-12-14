@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.ChargeWatt.Starting" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/brand_surface_dark</item>
+        <item name="android:windowSplashScreenBackground">@color/brand_surface_dark</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_logo</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
+    </style>
+
+    <style name="Theme.ChargeWatt" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/brand_surface_dark</item>
+    </style>
+</resources>

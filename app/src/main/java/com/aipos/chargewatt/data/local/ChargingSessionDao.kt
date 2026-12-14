@@ -95,6 +95,9 @@ interface ChargingSessionDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSample(sample: TelemetrySampleEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSamples(samples: List<TelemetrySampleEntity>)
+
     @Query("DELETE FROM charging_sessions WHERE id = :sessionId")
     suspend fun deleteSessionById(sessionId: Long)
 

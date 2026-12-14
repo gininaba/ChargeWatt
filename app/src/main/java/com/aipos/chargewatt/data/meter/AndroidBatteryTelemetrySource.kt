@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -33,21 +34,42 @@ class AndroidBatteryTelemetrySource @Inject constructor(
     private var vbusProbed: Boolean = false
 
     override fun observeReadings(samplingIntervalMs: Long): Flow<RawBatteryReading> = callbackFlow {
-        var latestIntent: Intent? = context.registerReceiver(
-            null,
-            IntentFilter(Intent.ACTION_BATTERY_CHANGED),
+        val batteryFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+        val latestIntent = AtomicReference<Intent?>(
+            context.registerReceiver(null, batteryFilter)
         )
 
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
-                if (intent != null) {
-                    latestIntent = intent
-                    trySend(buildReading(intent))
+                val action = intent?.action ?: return
+                when (action) {
+                    Intent.ACTION_BATTERY_CHANGED -> {
+                        latestIntent.set(intent)
+                        trySend(buildReading(intent))
+                    }
+                    Intent.ACTION_POWER_CONNECTED -> {
+                        val fresh = context.registerReceiver(null, batteryFilter) ?: latestIntent.get()
+                        if (fresh != null) {
+                            latestIntent.set(fresh)
+                            trySend(buildReading(fresh))
+                        }
+                    }
+                    Intent.ACTION_POWER_DISCONNECTED -> {
+                        val fresh = context.registerReceiver(null, batteryFilter) ?: latestIntent.get()
+                        if (fresh != null) {
+                            latestIntent.set(fresh)
+                            trySend(buildReading(fresh, forceUnplugged = true))
+                        }
+                    }
                 }
             }
         }
 
-        val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_BATTERY_CHANGED)
+            addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(Intent.ACTION_POWER_DISCONNECTED)
+        }
         ContextCompat.registerReceiver(
             context,
             receiver,
@@ -55,18 +77,17 @@ class AndroidBatteryTelemetrySource @Inject constructor(
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
 
-        latestIntent?.let { trySend(buildReading(it)) }
+        latestIntent.get()?.let { trySend(buildReading(it)) }
 
         val safeInterval = samplingIntervalMs.coerceIn(250L, 5_000L)
         val tickerJob = launch {
             while (currentCoroutineContext().isActive) {
                 delay(safeInterval)
-                val snapshotIntent = latestIntent ?: context.registerReceiver(
-                    null,
-                    IntentFilter(Intent.ACTION_BATTERY_CHANGED),
-                )
+                // Always query the live sticky broadcast so screen-off / background broadcast
+                // throttling can never leave latestIntent stuck on a stale charging state.
+                val snapshotIntent = context.registerReceiver(null, batteryFilter) ?: latestIntent.get()
                 if (snapshotIntent != null) {
-                    latestIntent = snapshotIntent
+                    latestIntent.set(snapshotIntent)
                     trySend(buildReading(snapshotIntent))
                 }
             }
@@ -78,16 +99,19 @@ class AndroidBatteryTelemetrySource @Inject constructor(
         }
     }.flowOn(Dispatchers.IO)
 
-    private fun buildReading(intent: Intent): RawBatteryReading {
+    private fun buildReading(
+        intent: Intent,
+        forceUnplugged: Boolean = false,
+    ): RawBatteryReading {
         val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
         val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
         val percent = if (level >= 0) ((level * 100) / scale).coerceIn(0, 100) else 0
 
         val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN)
-        val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING
-        val isFull = status == BatteryManager.BATTERY_STATUS_FULL
+        val isCharging = !forceUnplugged && status == BatteryManager.BATTERY_STATUS_CHARGING
+        val isFull = !forceUnplugged && status == BatteryManager.BATTERY_STATUS_FULL
 
-        val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
+        val plugged = if (forceUnplugged) 0 else intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
         val plugSource = when {
             plugged and BatteryManager.BATTERY_PLUGGED_AC != 0 -> PlugSource.AC
             plugged and BatteryManager.BATTERY_PLUGGED_USB != 0 -> PlugSource.USB

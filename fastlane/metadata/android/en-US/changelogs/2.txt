@@ -1,0 +1,6 @@
+v1.1.0:
+- Fix background/screen-off auto-stop on unplug & false Discharging while plugged in
+- Configurable High-Temp Alert (36/38/40/42 °C, default 40 °C), audible safety alerts & Tasker broadcasts
+- Silicon-Carbon (Si-C) battery chemistry profile in Settings & Health
+- JSON backup import/restore, Charger Leaderboard & thermal-throttle chart shading
+- Theme-aware splash logos, faster tab transitions & What's New sheet

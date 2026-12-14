@@ -66,6 +66,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -336,6 +337,12 @@ private fun MeterStatusPill(
             extendedColors.success,
             stringResource(R.string.meter_status_chip_charging, plugLabel),
         )
+        telemetry.plugSource != PlugSource.UNPLUGGED -> Quadruple(
+            colorScheme.secondaryContainer,
+            colorScheme.onSecondaryContainer,
+            colorScheme.primary,
+            stringResource(R.string.meter_status_chip_plugged_idle, plugLabel),
+        )
         else -> Quadruple(
             colorScheme.surfaceContainerHigh,
             colorScheme.onSurfaceVariant,
@@ -499,8 +506,11 @@ private fun GalvanometerStage(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // Material 3 SingleChoiceSegmentedButtonRow (native >= 48dp touch targets)
+            val scaleSelectorDesc = stringResource(R.string.meter_scale_selector_desc)
             SingleChoiceSegmentedButtonRow(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = scaleSelectorDesc },
             ) {
                 GaugeScale.entries.forEachIndexed { index, scale ->
                     SegmentedButton(
@@ -555,7 +565,11 @@ private fun GalvanometerStage(
                 Text(
                     text = stringResource(R.string.meter_phase_with_current, phaseLabel, signedMa),
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (telemetry.isCharging) colorScheme.primary else colorScheme.onSurfaceVariant,
+                    color = if (telemetry.isCharging || telemetry.plugSource != PlugSource.UNPLUGGED) {
+                        colorScheme.primary
+                    } else {
+                        colorScheme.onSurfaceVariant
+                    },
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
@@ -575,8 +589,11 @@ private fun GalvanometerStage(
                 ) {
                     Icon(
                         painter = painterResource(
-                            if (telemetry.isCharging) R.drawable.ic_battery_charging
-                            else R.drawable.ic_battery_std
+                            if (telemetry.isCharging || telemetry.plugSource != PlugSource.UNPLUGGED) {
+                                R.drawable.ic_battery_charging
+                            } else {
+                                R.drawable.ic_battery_std
+                            }
                         ),
                         contentDescription = null,
                         tint = colorScheme.primary,
@@ -974,6 +991,7 @@ internal fun chargingPhaseLabel(phase: ChargingPhase): String = stringResource(
         ChargingPhase.STANDARD -> R.string.phase_standard
         ChargingPhase.WIRELESS -> R.string.phase_wireless
         ChargingPhase.FULL -> R.string.phase_full
+        ChargingPhase.PLUGGED_IDLE -> R.string.phase_plugged_idle
         ChargingPhase.DISCHARGING -> R.string.phase_discharging
     }
 )

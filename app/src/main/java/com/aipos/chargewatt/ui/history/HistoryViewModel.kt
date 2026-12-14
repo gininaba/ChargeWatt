@@ -9,6 +9,9 @@ import com.aipos.chargewatt.R
 import com.aipos.chargewatt.data.preferences.PreferencesRepository
 import com.aipos.chargewatt.data.repository.MeterRepository
 import com.aipos.chargewatt.data.repository.SessionRepository
+import com.aipos.chargewatt.domain.meter.PowerCalculator
+import com.aipos.chargewatt.domain.model.BackupImportResult
+import com.aipos.chargewatt.domain.model.ChargerBenchmarkEntry
 import com.aipos.chargewatt.domain.model.ChargingSessionSummary
 import com.aipos.chargewatt.domain.model.LifetimeStats
 import com.aipos.chargewatt.domain.model.SessionDetailData
@@ -40,7 +43,10 @@ data class HistoryUiState(
     val selectedSessionId: Long? = null,
     val selectedDetail: SessionDetailData? = null,
     val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
+    val highTempThresholdCelsius: Int = 40,
     val recentChargerTags: List<String> = emptyList(),
+    val chargerLeaderboard: List<ChargerBenchmarkEntry> = emptyList(),
+    val showLeaderboardSheet: Boolean = false,
     val showEditTagDialog: Boolean = false,
     val pendingDeleteId: Long? = null,
     val isCompareMode: Boolean = false,
@@ -66,6 +72,9 @@ sealed interface HistoryEvent {
     data object ExportSelectedCsv : HistoryEvent
     data object ExportAllSummaryCsv : HistoryEvent
     data object ExportFullJsonBackup : HistoryEvent
+    data class ImportFullJsonBackup(val uri: Uri) : HistoryEvent
+    data object OpenLeaderboard : HistoryEvent
+    data object DismissLeaderboard : HistoryEvent
     data object ToggleCompareMode : HistoryEvent
     data class ToggleCompareSelection(val sessionId: Long) : HistoryEvent
 }
@@ -77,6 +86,7 @@ sealed interface HistoryEffect {
         @param:StringRes val chooserTitleRes: Int,
     ) : HistoryEffect
     data class ShowMessage(@param:StringRes val messageRes: Int) : HistoryEffect
+    data class ShowImportResult(val result: BackupImportResult) : HistoryEffect
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -101,11 +111,18 @@ class HistoryViewModel @Inject constructor(
                 preferencesRepository.preferences,
                 sessionRepository.observeRecentChargerTags(),
             ) { sessions, stats, prefs, recentTags ->
-                HistoryStreamTuple(sessions, stats, prefs.temperatureUnit, recentTags)
-            }.collect { (sessions, stats, tempUnit, recentTags) ->
+                HistoryStreamTuple(
+                    sessions = sessions,
+                    stats = stats,
+                    temperatureUnit = prefs.temperatureUnit,
+                    highTempThresholdCelsius = prefs.highTempThresholdCelsius,
+                    recentTags = recentTags,
+                )
+            }.collect { (sessions, stats, tempUnit, tempThresholdC, recentTags) ->
                 val distinctTags = sessions
                     .mapNotNull { it.chargerTag?.trim()?.takeIf { tag -> tag.isNotEmpty() } }
                     .distinct()
+                val leaderboard = PowerCalculator.computeChargerLeaderboard(sessions)
                 _state.update { current ->
                     val activeFilter = current.selectedTagFilter?.takeIf { it in distinctTags }
                     val visible = if (activeFilter == null) {
@@ -127,7 +144,10 @@ class HistoryViewModel @Inject constructor(
                         selectedTagFilter = activeFilter,
                         selectedSessionId = resolvedSelectedId,
                         temperatureUnit = tempUnit,
+                        highTempThresholdCelsius = tempThresholdC,
                         recentChargerTags = recentTags,
+                        chargerLeaderboard = leaderboard,
+                        showLeaderboardSheet = current.showLeaderboardSheet && leaderboard.isNotEmpty(),
                         isCompareMode = current.isCompareMode && sessions.size >= 2,
                         compareSelectedIds = validCompareIds,
                     )
@@ -267,6 +287,25 @@ class HistoryViewModel @Inject constructor(
                         }
                 }
             }
+            is HistoryEvent.ImportFullJsonBackup -> {
+                viewModelScope.launch {
+                    sessionRepository.importFullJsonBackup(event.uri)
+                        .onSuccess { result ->
+                            _effects.trySend(HistoryEffect.ShowImportResult(result))
+                        }
+                        .onFailure {
+                            _effects.trySend(HistoryEffect.ShowMessage(R.string.history_import_failed))
+                        }
+                }
+            }
+            HistoryEvent.OpenLeaderboard -> {
+                if (_state.value.chargerLeaderboard.isNotEmpty()) {
+                    _state.update { it.copy(showLeaderboardSheet = true) }
+                }
+            }
+            HistoryEvent.DismissLeaderboard -> {
+                _state.update { it.copy(showLeaderboardSheet = false) }
+            }
             HistoryEvent.ToggleCompareMode -> {
                 _state.update { current ->
                     val nextMode = !current.isCompareMode && current.sessions.size >= 2
@@ -297,5 +336,6 @@ private data class HistoryStreamTuple(
     val sessions: List<ChargingSessionSummary>,
     val stats: LifetimeStats,
     val temperatureUnit: TemperatureUnit,
+    val highTempThresholdCelsius: Int,
     val recentTags: List<String>,
 )

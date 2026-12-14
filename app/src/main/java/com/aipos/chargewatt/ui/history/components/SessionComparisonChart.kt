@@ -169,34 +169,34 @@ fun SessionComparisonChart(
                 .fillMaxWidth()
                 .height(210.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(colorScheme.surface)
-                .pointerInput(maxElapsedSec) {
-                    detectTapGestures(
-                        onDoubleTap = { scrubFraction = null },
-                        onTap = { offset ->
-                            if (size.width > 0) {
-                                scrubFraction = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                            }
-                        },
-                    )
-                }
-                .pointerInput(maxElapsedSec) {
-                    detectHorizontalDragGestures(
-                        onDragEnd = {},
-                        onHorizontalDrag = { change, _ ->
-                            change.consume()
-                            if (size.width > 0) {
-                                scrubFraction = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
-                            }
-                        },
-                    )
-                },
+                .background(colorScheme.surface),
         ) {
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(210.dp)
-                    .padding(horizontal = 10.dp, vertical = 14.dp),
+                    .padding(horizontal = 10.dp, vertical = 14.dp)
+                    .pointerInput(maxElapsedSec) {
+                        detectTapGestures(
+                            onDoubleTap = { scrubFraction = null },
+                            onTap = { offset ->
+                                if (size.width > 0) {
+                                    scrubFraction = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                }
+                            },
+                        )
+                    }
+                    .pointerInput(maxElapsedSec) {
+                        detectHorizontalDragGestures(
+                            onDragEnd = {},
+                            onHorizontalDrag = { change, _ ->
+                                change.consume()
+                                if (size.width > 0) {
+                                    scrubFraction = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                }
+                            },
+                        )
+                    },
             ) {
                 val w = size.width
                 val h = size.height

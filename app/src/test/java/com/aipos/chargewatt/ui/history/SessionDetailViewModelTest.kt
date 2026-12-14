@@ -8,6 +8,8 @@ import com.aipos.chargewatt.data.preferences.PreferencesRepository
 import com.aipos.chargewatt.data.repository.MeterRepository
 import com.aipos.chargewatt.data.repository.RecordingEvent
 import com.aipos.chargewatt.data.repository.SessionRepository
+import com.aipos.chargewatt.domain.model.BackupImportResult
+import com.aipos.chargewatt.domain.model.BatteryChemistry
 import com.aipos.chargewatt.domain.model.ChargingSessionSummary
 import com.aipos.chargewatt.domain.model.ChargingSpeedAlert
 import com.aipos.chargewatt.domain.model.CurrentUnitMode
@@ -183,6 +185,9 @@ private class DetailFakeSessionRepository(
 
     override suspend fun exportFullJsonBackupUri(): Result<Uri> =
         Result.failure(IllegalStateException("JSON export disabled in JVM test"))
+
+    override suspend fun importFullJsonBackup(uri: Uri): Result<BackupImportResult> =
+        Result.success(BackupImportResult(importedCount = 0, skippedDuplicates = 0))
 }
 
 private class DetailFakeMeterRepository : MeterRepository {
@@ -223,4 +228,10 @@ private class DetailFakePreferencesRepository : PreferencesRepository {
     override suspend fun setSpeedDropAlertEnabled(enabled: Boolean) = _prefs.update { it.copy(speedDropAlertEnabled = enabled) }
     override suspend fun setChargeLimitTargetPct(percent: Int?) = _prefs.update { it.copy(chargeLimitTargetPct = percent) }
     override suspend fun setHighTempAlertEnabled(enabled: Boolean) = _prefs.update { it.copy(highTempAlertEnabled = enabled) }
+    override suspend fun setHighTempThresholdCelsius(celsius: Int) = _prefs.update { it.copy(highTempThresholdCelsius = celsius) }
+    override suspend fun setHighPrioritySafetyAlerts(enabled: Boolean) = _prefs.update { it.copy(highPrioritySafetyAlerts = enabled) }
+    override suspend fun setAutomationBroadcastEnabled(enabled: Boolean) = _prefs.update { it.copy(automationBroadcastEnabled = enabled) }
+    override suspend fun setBatteryChemistry(chemistry: BatteryChemistry) = _prefs.update { it.copy(batteryChemistry = chemistry) }
+    override suspend fun setDetectedInvertedPolarity(inverted: Boolean) = _prefs.update { it.copy(detectedInvertedPolarity = inverted) }
+    override suspend fun setLastSeenWhatsNewId(releaseId: Int) = _prefs.update { it.copy(lastSeenWhatsNewId = releaseId) }
 }

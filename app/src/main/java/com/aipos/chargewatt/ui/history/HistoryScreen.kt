@@ -2,6 +2,8 @@ package com.aipos.chargewatt.ui.history
 
 import android.content.ClipData
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,6 +32,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -38,9 +41,11 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -48,6 +53,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,6 +67,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -69,8 +76,11 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aipos.chargewatt.R
+import com.aipos.chargewatt.domain.meter.PowerCalculator
+import com.aipos.chargewatt.domain.model.ChargerBenchmarkEntry
 import com.aipos.chargewatt.domain.model.ChargingSessionSummary
 import com.aipos.chargewatt.domain.model.LifetimeStats
+import com.aipos.chargewatt.domain.model.TemperatureUnit
 import com.aipos.chargewatt.ui.meter.formatElapsed
 import com.aipos.chargewatt.ui.meter.plugSourceLabel
 import com.aipos.chargewatt.ui.theme.ChargeWattThemeExtras
@@ -94,6 +104,14 @@ fun HistoryRoute(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val resources = LocalResources.current
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            viewModel.onEvent(HistoryEvent.ImportFullJsonBackup(uri))
+        }
+    }
 
     LaunchedEffect(initialSelectedSessionId) {
         if (initialSelectedSessionId != null) {
@@ -122,6 +140,33 @@ fun HistoryRoute(
                 is HistoryEffect.ShowMessage -> {
                     snackbarHostState.showSnackbar(resources.getString(effect.messageRes))
                 }
+                is HistoryEffect.ShowImportResult -> {
+                    val result = effect.result
+                    val message = when {
+                        result.importedCount == 0 && result.skippedDuplicates == 0 ->
+                            resources.getString(R.string.history_import_empty_file)
+                        result.importedCount == 0 ->
+                            resources.getQuantityString(
+                                R.plurals.history_import_all_duplicates,
+                                result.skippedDuplicates,
+                                result.skippedDuplicates,
+                            )
+                        result.skippedDuplicates > 0 ->
+                            resources.getQuantityString(
+                                R.plurals.history_import_success_with_skipped,
+                                result.importedCount,
+                                result.importedCount,
+                                result.skippedDuplicates,
+                            )
+                        else ->
+                            resources.getQuantityString(
+                                R.plurals.history_import_success,
+                                result.importedCount,
+                                result.importedCount,
+                            )
+                    }
+                    snackbarHostState.showSnackbar(message)
+                }
             }
         }
     }
@@ -130,6 +175,9 @@ fun HistoryRoute(
         state = state,
         isWideScreen = isWideScreen,
         onEvent = viewModel::onEvent,
+        onRequestImportJson = {
+            importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+        },
         onOpenSession = onOpenSession,
         onOpenComparison = { idA, idB ->
             viewModel.onEvent(HistoryEvent.ToggleCompareMode)
@@ -146,6 +194,7 @@ fun HistoryScreen(
     state: HistoryUiState,
     isWideScreen: Boolean,
     onEvent: (HistoryEvent) -> Unit,
+    onRequestImportJson: () -> Unit,
     onOpenSession: (Long) -> Unit,
     onOpenComparison: (Long, Long) -> Unit,
     onNavigateToMeter: () -> Unit,
@@ -177,19 +226,19 @@ fun HistoryScreen(
                         )
                     }
                 }
-                if (state.sessions.isNotEmpty()) {
-                    Box {
-                        IconButton(onClick = { showExportMenu = true }) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_download),
-                                contentDescription = stringResource(R.string.history_export_menu),
-                                tint = colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = showExportMenu,
-                            onDismissRequest = { showExportMenu = false },
-                        ) {
+                Box {
+                    IconButton(onClick = { showExportMenu = true }) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_download),
+                            contentDescription = stringResource(R.string.history_export_menu),
+                            tint = colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = showExportMenu,
+                        onDismissRequest = { showExportMenu = false },
+                    ) {
+                        if (state.sessions.isNotEmpty()) {
                             DropdownMenuItem(
                                 text = { Text(text = stringResource(R.string.history_export_all_csv)) },
                                 onClick = {
@@ -204,7 +253,15 @@ fun HistoryScreen(
                                     onEvent(HistoryEvent.ExportFullJsonBackup)
                                 },
                             )
+                            HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.35f))
                         }
+                        DropdownMenuItem(
+                            text = { Text(text = stringResource(R.string.history_import_json)) },
+                            onClick = {
+                                showExportMenu = false
+                                onRequestImportJson()
+                            },
+                        )
                     }
                 }
             },
@@ -261,6 +318,7 @@ fun HistoryScreen(
         if (!state.isLoading && state.sessions.isEmpty()) {
             HistoryEmptyState(
                 onNavigateToMeter = onNavigateToMeter,
+                onRequestImportJson = onRequestImportJson,
                 modifier = contentModifier.padding(horizontal = 24.dp),
             )
         } else if (isWideScreen) {
@@ -298,6 +356,7 @@ fun HistoryScreen(
                         SessionDetailPane(
                             detail = selectedDetail,
                             temperatureUnit = state.temperatureUnit,
+                            highTempThresholdCelsius = state.highTempThresholdCelsius,
                             showBackButton = false,
                             onNavigateBack = {},
                             onOpenEditTag = { onEvent(HistoryEvent.OpenSelectedEditTagDialog) },
@@ -341,6 +400,18 @@ fun HistoryScreen(
             onSave = { tag, notes ->
                 onEvent(HistoryEvent.SaveSelectedMetadata(chargerTag = tag, notes = notes))
             },
+        )
+    }
+
+    if (state.showLeaderboardSheet && state.chargerLeaderboard.isNotEmpty()) {
+        ChargerLeaderboardSheet(
+            entries = state.chargerLeaderboard,
+            temperatureUnit = state.temperatureUnit,
+            onSelectCharger = { tag ->
+                onEvent(HistoryEvent.DismissLeaderboard)
+                onEvent(HistoryEvent.SelectTagFilter(tag))
+            },
+            onDismiss = { onEvent(HistoryEvent.DismissLeaderboard) },
         )
     }
 
@@ -389,6 +460,16 @@ private fun HistorySessionList(
         item(key = "lifetime_stats", contentType = "stats_header") {
             LifetimeStatsStrip(stats = state.stats)
             Spacer(modifier = Modifier.height(4.dp))
+        }
+
+        if (state.chargerLeaderboard.isNotEmpty()) {
+            item(key = "charger_leaderboard", contentType = "leaderboard_banner") {
+                ChargerLeaderboardBanner(
+                    topEntry = state.chargerLeaderboard.first(),
+                    totalChargers = state.chargerLeaderboard.size,
+                    onClick = { onEvent(HistoryEvent.OpenLeaderboard) },
+                )
+            }
         }
 
         if (state.availableTags.size >= 2) {
@@ -772,6 +853,7 @@ private fun HistoryDetailPlaceholder(
 @Composable
 private fun HistoryEmptyState(
     onNavigateToMeter: () -> Unit,
+    onRequestImportJson: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -814,6 +896,247 @@ private fun HistoryEmptyState(
             shape = CircleShape,
         ) {
             Text(text = stringResource(R.string.history_empty_cta))
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        FilledTonalButton(
+            onClick = onRequestImportJson,
+            shape = CircleShape,
+        ) {
+            Text(text = stringResource(R.string.history_import_json))
+        }
+    }
+}
+
+@Composable
+private fun ChargerLeaderboardBanner(
+    topEntry: ChargerBenchmarkEntry,
+    totalChargers: Int,
+    onClick: () -> Unit,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val mono = ChargeWattThemeExtras.monoTypography
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = colorScheme.surfaceContainerLow,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .semantics(mergeDescendants = true) {},
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(colorScheme.primaryContainer),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_electric_bolt),
+                    contentDescription = null,
+                    tint = colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.history_leaderboard_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colorScheme.onSurface,
+                )
+                Text(
+                    text = pluralStringResource(
+                        R.plurals.history_leaderboard_subtitle,
+                        totalChargers,
+                        totalChargers,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = stringResource(R.string.history_avg_chip, topEntry.avgWatts),
+                    style = mono.telemetryLabel,
+                    color = colorScheme.primary,
+                )
+                Text(
+                    text = topEntry.chargerTag,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                painter = painterResource(R.drawable.ic_chevron_right),
+                contentDescription = null,
+                tint = colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChargerLeaderboardSheet(
+    entries: List<ChargerBenchmarkEntry>,
+    temperatureUnit: TemperatureUnit,
+    onSelectCharger: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val mono = ChargeWattThemeExtras.monoTypography
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        sheetMaxWidth = 560.dp,
+        sheetGesturesEnabled = false,
+        dragHandle = null,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(top = 20.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.history_leaderboard_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.history_leaderboard_sheet_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_close),
+                        contentDescription = stringResource(R.string.action_close_sheet),
+                        tint = colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = colorScheme.surfaceContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(weight = 1f, fill = false),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    entries.forEachIndexed { index, entry ->
+                        if (index > 0) {
+                            HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.35f))
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelectCharger(entry.chargerTag) }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (index == 0) colorScheme.primaryContainer
+                                        else colorScheme.surfaceContainerHighest
+                                    ),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.history_leaderboard_rank, index + 1),
+                                    style = mono.telemetryLabel,
+                                    color = if (index == 0) colorScheme.onPrimaryContainer
+                                    else colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = entry.chargerTag,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.format_two_part_bullet,
+                                        pluralStringResource(
+                                            R.plurals.history_leaderboard_sessions_count,
+                                            entry.sessionCount,
+                                            entry.sessionCount,
+                                        ),
+                                        stringResource(
+                                            R.string.history_leaderboard_avg_temp,
+                                            PowerCalculator.formatTemperatureWithUnit(
+                                                entry.avgMaxTempCelsius,
+                                                temperatureUnit,
+                                            ),
+                                        ),
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = stringResource(R.string.history_avg_chip, entry.avgWatts),
+                                    style = mono.telemetryMedium,
+                                    color = colorScheme.primary,
+                                )
+                                Text(
+                                    text = stringResource(R.string.history_peak_chip, entry.peakWatts),
+                                    style = mono.telemetryLabel,
+                                    color = colorScheme.tertiary,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

@@ -8,12 +8,9 @@
     <string name="nav_settings">Settings</string>
 
     <!-- Meter Screen -->
-    <string name="meter_charging_power">Charging Power</string>
-    <string name="meter_discharging_load">Battery Load</string>
-    <string name="meter_battery_full">Battery Full</string>
     <string name="meter_scale_label">%1$dW</string>
     <string name="meter_scale_selector_desc">Meter scale range</string>
-    <string name="meter_gauge_desc">Analog charging power gauge showing %1$.1f Watts on a %2$d Watt scale, peak %3$.1f Watts</string>
+    <string name="meter_gauge_desc" xmlns:tools="http://schemas.android.com/tools" tools:ignore="PluralsCandidate">Analog charging power gauge showing %1$.1f Watts on a %2$d Watt scale, peak %3$.1f Watts</string>
     <string name="meter_unit_watts">W</string>
     <string name="meter_unit_volts">V</string>
     <string name="meter_unit_ma">mA</string>
@@ -35,6 +32,7 @@
     <string name="phase_standard">Standard Charging</string>
     <string name="phase_wireless">Wireless Charging</string>
     <string name="phase_full">Fully Charged</string>
+    <string name="phase_plugged_idle">Plugged • Idle</string>
     <string name="phase_discharging">Discharging</string>
 
     <!-- Plug Sources & Voltage Origins -->
@@ -73,6 +71,7 @@
     <string name="action_cancel">Cancel</string>
     <string name="action_save">Save</string>
     <string name="action_confirm_delete">Delete Session</string>
+    <string name="action_close_sheet">Close sheet</string>
 
     <!-- Meter Detail Sheets -->
     <string name="sheet_current_title">Current Telemetry</string>
@@ -153,6 +152,13 @@
     <string name="health_guidance_thermal_body">Heat above 40 °C accelerates lithium-ion cathode wear faster than high wattage alone. Avoid heavy gaming while fast charging.</string>
     <string name="health_guidance_window_title" formatted="false">Daily 20% – 80% window</string>
     <string name="health_guidance_window_body" formatted="false">Holding cells at 4.4V+ (100%) overnight increases calendar aging. Unplugging near 80–85% preserves cycle life.</string>
+    <string name="health_chemistry_sic_value">Si-C (Silicon-Carbon)</string>
+    <string name="health_chemistry_li_ion_value">Li-ion</string>
+    <string name="health_chemistry_li_po_value">Li-Po</string>
+    <string name="health_chemistry_lifepo4_value">LiFePO4</string>
+    <string name="health_chemistry_kernel_note">Android kernels report Silicon-Carbon (Si-C) cells as Li-ion. You can override chemistry in Settings.</string>
+    <string name="health_guidance_sic_title">Silicon-Carbon (Si-C) anode care</string>
+    <string name="health_guidance_sic_body">Si-C cells pack higher energy density and stronger low-temperature performance, while still lasting longest when kept below 38–40 °C during fast charging.</string>
 
     <!-- Settings Screen -->
     <string name="settings_brand_subtitle">Precision Charging Telemetry • v%1$s</string>
@@ -178,6 +184,13 @@
     <string name="settings_design_capacity_desc">Used on the Health tab to compare estimated capacity against factory spec</string>
     <string name="settings_design_capacity_hint">e.g. 5000</string>
     <string name="settings_design_capacity_error">Enter a capacity between 500 and 20,000 mAh</string>
+    <string name="settings_battery_chemistry">Battery Chemistry</string>
+    <string name="settings_battery_chemistry_desc">Android kernels report Silicon-Carbon (Si-C) batteries as Li-ion</string>
+    <string name="settings_chemistry_auto">Auto</string>
+    <string name="settings_chemistry_sic">Si-C</string>
+    <string name="settings_chemistry_li_ion">Li-ion</string>
+    <string name="settings_chemistry_li_po">Li-Po</string>
+    <string name="settings_chemistry_lifepo4">LiFePO4</string>
     <string name="settings_auto_stop_unplug">Auto-stop on unplug</string>
     <string name="settings_auto_stop_unplug_desc">Finalize active recording automatically when charger is disconnected</string>
     <string name="settings_theme_mode">Theme</string>
@@ -234,6 +247,7 @@
     <string name="meter_status_chip_recording">Recording</string>
     <string name="meter_status_chip_charging">Charging • %1$s</string>
     <string name="meter_status_chip_full">Full • %1$s</string>
+    <string name="meter_status_chip_plugged_idle">Plugged • %1$s</string>
     <string name="meter_status_chip_discharging">On Battery</string>
     <string name="meter_current_drilldown_hint">60s curve</string>
     <string name="meter_thermal_drilldown_hint">Ranges</string>
@@ -246,6 +260,8 @@
     <!-- Charging Speed Alerts -->
     <string name="alert_channel_name">Charging Speed Alerts</string>
     <string name="alert_channel_desc">Alerts for slow charging, fast-charge milestones, and sudden wattage drops.</string>
+    <string name="alert_safety_channel_name">Battery Safety Alerts</string>
+    <string name="alert_safety_channel_desc">High-priority alerts with sound and vibration for charge limits and high battery temperatures.</string>
     <string name="alert_slow_charge_title">Slow charging detected</string>
     <string name="alert_slow_charge_body">Charging at %1$.1f W (below %2$d W target). Check cable, port, or adapter.</string>
     <string name="alert_target_speed_title">Target speed reached</string>
@@ -281,6 +297,11 @@
     <string name="settings_alerts_charge_limit_pct">%1$d%%</string>
     <string name="settings_alerts_high_temp">High Temperature Alert</string>
     <string name="settings_alerts_high_temp_desc">Warn if battery stays at or above %1$s for 10 seconds while charging</string>
+    <string name="settings_alerts_high_temp_threshold">Temperature Threshold</string>
+    <string name="settings_alerts_high_priority_safety">Audible Safety Alerts</string>
+    <string name="settings_alerts_high_priority_safety_desc">Use high-priority sound and vibration for Charge Limit and High Temperature alerts</string>
+    <string name="settings_alerts_automation_broadcast">Automation Broadcasts</string>
+    <string name="settings_alerts_automation_broadcast_desc">Broadcast com.aipos.chargewatt.ACTION_ALERT_TRIGGERED for Tasker, MacroDroid, or smart-plug cutoffs</string>
 
     <!-- History Bulk Export & Side-by-Side Comparison -->
     <string name="history_compare_action">Compare sessions</string>
@@ -291,6 +312,38 @@
     <string name="history_export_menu">Export sessions</string>
     <string name="history_export_all_csv">Export Summary CSV (All)</string>
     <string name="history_export_full_json">Export Full Backup (JSON)</string>
+    <string name="history_import_json">Import Backup (JSON)</string>
+    <plurals name="history_import_success">
+        <item quantity="one">Imported %1$d session</item>
+        <item quantity="other">Imported %1$d sessions</item>
+    </plurals>
+    <plurals name="history_import_success_with_skipped">
+        <item quantity="one">Imported %1$d session (%2$d skipped)</item>
+        <item quantity="other">Imported %1$d sessions (%2$d skipped)</item>
+    </plurals>
+    <plurals name="history_import_all_duplicates">
+        <item quantity="one">%1$d session already in History</item>
+        <item quantity="other">All %1$d sessions already in History</item>
+    </plurals>
+    <string name="history_import_empty_file">Backup file contains no sessions</string>
+    <string name="history_import_failed">Could not import backup JSON</string>
+    <string name="history_leaderboard_title">Charger &amp; Cable Leaderboard</string>
+    <plurals name="history_leaderboard_subtitle">
+        <item quantity="one">%1$d tagged charger ranked by average wattage</item>
+        <item quantity="other">%1$d tagged chargers ranked by average wattage</item>
+    </plurals>
+    <string name="history_leaderboard_sheet_subtitle">Tap any charger to filter History sessions</string>
+    <plurals name="history_leaderboard_sessions_count">
+        <item quantity="one">%1$d session</item>
+        <item quantity="other">%1$d sessions</item>
+    </plurals>
+    <string name="history_leaderboard_rank">#%1$d</string>
+    <string name="history_leaderboard_avg_temp">Avg peak %1$s</string>
+    <string name="session_detail_legend_thermal_zone">≥ %1$s</string>
+    <string name="session_detail_charge_rate">Charge Rate</string>
+    <string name="session_detail_charge_rate_format">+%1$.1f%% / 10m</string>
+    <string name="session_detail_time_above_temp">Time ≥ %1$s</string>
+    <string name="session_detail_time_above_temp_none">None</string>
     <string name="history_export_empty">No sessions to export yet</string>
     <string name="share_summary_csv_title">Share ChargeWatt summary CSV</string>
     <string name="share_full_json_title">Share ChargeWatt JSON backup</string>
@@ -317,6 +370,7 @@
     <string name="widget_description">Live charging wattage, battery level, and one-tap session recording.</string>
     <string name="widget_charging">Charging</string>
     <string name="widget_full">Full</string>
+    <string name="widget_plugged_idle">Plugged</string>
     <string name="widget_on_battery">On Battery</string>
     <string name="widget_recording">Recording</string>
     <string name="widget_action_record">Record</string>
@@ -340,4 +394,25 @@
     <string name="settings_about_support_desc">Free, open-source, and ad-free — optional donations help support updates</string>
     <string name="settings_about_github_sponsors">GitHub Sponsors</string>
     <string name="settings_about_buy_me_coffee">Buy Me a Coffee</string>
+    <string name="settings_about_whats_new_title">What\'s new</string>
+    <string name="settings_about_whats_new_desc">View recent fixes, safety alerts, and new tools</string>
+
+    <!-- What's New Sheet -->
+    <string name="whats_new_title">What\'s new in 電荷Watt</string>
+    <string name="whats_new_subtitle">Recent fixes, battery safety controls, and History upgrades</string>
+    <string name="whats_new_version_badge">v%1$s</string>
+    <string name="whats_new_action_continue">Continue</string>
+    <string name="whats_new_close_desc">Close what\'s new</string>
+    <string name="whats_new_item_autostop_title">Reliable background auto-stop</string>
+    <string name="whats_new_item_autostop_desc" formatted="false">Auto-stop now detects unplugs reliably while the screen is off or after reaching 100%, with accurate Plugged • Idle status.</string>
+    <string name="whats_new_item_thermal_title">Configurable thermal &amp; safety alerts</string>
+    <string name="whats_new_item_thermal_desc">Choose a 36–42 °C alert threshold, enable audible safety alerts, or send broadcasts for Tasker smart-plug cutoffs.</string>
+    <string name="whats_new_item_sic_title">Silicon-Carbon (Si-C) battery profile</string>
+    <string name="whats_new_item_sic_desc">Select Si-C chemistry in Settings for accurate Health diagnostics and anode longevity guidance.</string>
+    <string name="whats_new_item_history_title">Charger leaderboard &amp; JSON restore</string>
+    <string name="whats_new_item_history_desc">Rank tagged chargers by wattage and temperature in History, and import exported JSON backups anytime.</string>
+    <string name="whats_new_item_chart_title">Thermal zones &amp; charge-rate metrics</string>
+    <string name="whats_new_item_chart_desc" formatted="false">See high-temperature shading, time spent warm, and % gained per 10 minutes on Session Detail.</string>
+    <string name="whats_new_item_motion_title">Theme-aware splash &amp; smoother tabs</string>
+    <string name="whats_new_item_motion_desc">Black and white splash logos adapt to light and dark themes, paired with faster directional tab transitions.</string>
 </resources>

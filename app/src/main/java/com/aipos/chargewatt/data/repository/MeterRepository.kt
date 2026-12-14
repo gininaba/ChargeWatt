@@ -70,6 +70,8 @@ class DefaultMeterRepository @Inject constructor(
         const val SAMPLE_PERSIST_INTERVAL_MS = 3_000L
         const val SHORT_SESSION_DISCARD_MS = 15_000L
         const val INITIAL_READING_TIMEOUT_MS = 1_500L
+        const val HIGH_CURRENT_POLARITY_INFER_MA = 2_000.0
+        const val HIGH_CURRENT_POLARITY_STREAK_REQUIRED = 3
     }
 
     private val stateMutex = Mutex()
@@ -87,10 +89,13 @@ class DefaultMeterRepository @Inject constructor(
     private var accumulatedWh: Double = 0.0
     private var peakWatts: Double = 0.0
     private var lastChargingState: Boolean? = null
+    private var lastPluggedState: Boolean? = null
     private var lastProcessedReading: RawBatteryReading? = null
     private var lastCalibrationKey: CalibrationKey? = null
     private var autoDetectedMicroamps: Boolean = false
     private var autoDetectedInvertedPolarity: Boolean = false
+    private var chargingPolarityBaselineLevel: Int? = null
+    private var negativeChargingHighCurrentStreak: Int = 0
 
     private val recentCurrents = ArrayDeque<Double>(MAX_HISTORY_SAMPLES)
     private var minCurrentMa: Double = 0.0
@@ -114,6 +119,7 @@ class DefaultMeterRepository @Inject constructor(
         val startEpochMs: Long,
         val startLevelPct: Int,
         val plugSource: PlugSource,
+        var hasObservedPluggedIn: Boolean,
         var peakWatts: Double,
         var wattsSum: Double,
         var wattsSamples: Int,
@@ -219,6 +225,7 @@ class DefaultMeterRepository @Inject constructor(
                 startEpochMs = now,
                 startLevelPct = current.levelPercent,
                 plugSource = current.plugSource,
+                hasObservedPluggedIn = current.plugSource != PlugSource.UNPLUGGED,
                 peakWatts = current.rawWatts,
                 wattsSum = current.rawWatts,
                 wattsSamples = 1,
@@ -289,55 +296,114 @@ class DefaultMeterRepository @Inject constructor(
         lastCalibrationKey = calibrationKey
 
         if (isNewReading) {
-            // Sticky AUTO µA detection & kernel polarity detection from unplugged state
+            if (prefs.detectedInvertedPolarity != null) {
+                autoDetectedInvertedPolarity = prefs.detectedInvertedPolarity
+            }
+
+            // Sticky AUTO µA detection & persisted kernel polarity detection
             if (PowerCalculator.isMicroampReading(reading.rawCurrentProperty, reading.isFull)) {
                 autoDetectedMicroamps = true
             }
+            val rawValid = reading.rawCurrentProperty != 0L &&
+                reading.rawCurrentProperty != Long.MIN_VALUE &&
+                reading.rawCurrentProperty != Int.MIN_VALUE.toLong()
+
             if (reading.plugSource == PlugSource.UNPLUGGED &&
                 !reading.isCharging &&
                 !reading.isFull &&
                 !prefs.invertPolarity &&
-                reading.rawCurrentProperty != 0L &&
-                reading.rawCurrentProperty != Long.MIN_VALUE &&
-                reading.rawCurrentProperty != Int.MIN_VALUE.toLong()
+                rawValid
             ) {
-                autoDetectedInvertedPolarity = reading.rawCurrentProperty > 0L
-            }
-
-            // Detect plug/charge state transition
-            val wasCharging = lastChargingState
-            if (wasCharging != null && wasCharging != reading.isCharging) {
-                if (recordingState.value == null) {
-                    sessionStartEpochMs = now
-                    accumulatedWh = 0.0
-                    peakWatts = 0.0
-                    previousEnergyWatts = 0.0
-                    smoothedWatts = null
-                    currentSampleCount = 0
-                    currentSumMa = 0.0
-                    minCurrentMa = 0.0
-                    maxCurrentMa = 0.0
-                } else if (!reading.isCharging &&
-                    prefs.autoStopOnUnplug &&
-                    reading.plugSource == PlugSource.UNPLUGGED
-                ) {
-                    val active = recordingState.value
-                    val elapsedMs = if (active != null) {
-                        (now - active.startEpochMs).coerceAtLeast(0L)
-                    } else {
-                        Long.MAX_VALUE
-                    }
-                    if (active != null && prefs.discardShortSessions && elapsedMs < SHORT_SESSION_DISCARD_MS) {
-                        runCatching { sessionDao.deleteSessionById(active.sessionId) }
-                        recordingState.value = null
-                        _recordingEvents.tryEmit(RecordingEvent.DiscardedShortSession)
-                    } else {
-                        stopRecordingLocked(now = now, endLevelPct = reading.levelPercent)
-                        _recordingEvents.tryEmit(RecordingEvent.AutoStoppedOnUnplug)
+                val detected = reading.rawCurrentProperty > 0L
+                autoDetectedInvertedPolarity = detected
+                chargingPolarityBaselineLevel = null
+                negativeChargingHighCurrentStreak = 0
+                if (prefs.detectedInvertedPolarity != detected) {
+                    applicationScope.launch {
+                        runCatching { preferencesRepository.setDetectedInvertedPolarity(detected) }
                     }
                 }
+            } else if (prefs.detectedInvertedPolarity == null &&
+                !prefs.invertPolarity &&
+                !autoDetectedInvertedPolarity &&
+                reading.isCharging &&
+                reading.plugSource != PlugSource.UNPLUGGED &&
+                rawValid
+            ) {
+                // Cold-start fallback when the app launches while already plugged in on an
+                // inverted-polarity kernel: detect if SoC rises under negative rawCurrent or
+                // AC charging reports sustained >= 2A negative magnitude (preserves weak USB drain).
+                if (reading.rawCurrentProperty < 0L) {
+                    val baseline = chargingPolarityBaselineLevel ?: reading.levelPercent.also {
+                        chargingPolarityBaselineLevel = it
+                    }
+                    val treatAsUa = when (prefs.currentUnitMode) {
+                        com.aipos.chargewatt.domain.model.CurrentUnitMode.MICROAMPS -> true
+                        com.aipos.chargewatt.domain.model.CurrentUnitMode.MILLIAMPS -> false
+                        com.aipos.chargewatt.domain.model.CurrentUnitMode.AUTO ->
+                            autoDetectedMicroamps || PowerCalculator.isMicroampReading(reading.rawCurrentProperty, reading.isFull)
+                    }
+                    val magMa = if (treatAsUa) abs(reading.rawCurrentProperty) / 1000.0 else abs(reading.rawCurrentProperty).toDouble()
+                    if (reading.plugSource == PlugSource.AC && magMa >= HIGH_CURRENT_POLARITY_INFER_MA) {
+                        negativeChargingHighCurrentStreak += 1
+                    } else {
+                        negativeChargingHighCurrentStreak = 0
+                    }
+                    if (reading.levelPercent > baseline ||
+                        negativeChargingHighCurrentStreak >= HIGH_CURRENT_POLARITY_STREAK_REQUIRED
+                    ) {
+                        autoDetectedInvertedPolarity = true
+                        applicationScope.launch {
+                            runCatching { preferencesRepository.setDetectedInvertedPolarity(true) }
+                        }
+                    }
+                } else {
+                    chargingPolarityBaselineLevel = null
+                    negativeChargingHighCurrentStreak = 0
+                }
+            }
+
+            // Detect plug/charge state transitions & reliable auto-stop on unplug
+            val isPluggedIn = reading.plugSource != PlugSource.UNPLUGGED
+            val wasCharging = lastChargingState
+            val wasPluggedIn = lastPluggedState
+            val activeBefore = recordingState.value
+            if (activeBefore != null && isPluggedIn) {
+                activeBefore.hasObservedPluggedIn = true
+            }
+
+            val unpluggedWhileRecording = activeBefore != null &&
+                prefs.autoStopOnUnplug &&
+                !isPluggedIn &&
+                (wasPluggedIn == true || activeBefore.hasObservedPluggedIn)
+
+            if (unpluggedWhileRecording) {
+                val active = activeBefore!!
+                val elapsedMs = (now - active.startEpochMs).coerceAtLeast(0L)
+                if (prefs.discardShortSessions && elapsedMs < SHORT_SESSION_DISCARD_MS) {
+                    runCatching { sessionDao.deleteSessionById(active.sessionId) }
+                    recordingState.value = null
+                    _recordingEvents.tryEmit(RecordingEvent.DiscardedShortSession)
+                } else {
+                    stopRecordingLocked(now = now, endLevelPct = reading.levelPercent)
+                    _recordingEvents.tryEmit(RecordingEvent.AutoStoppedOnUnplug)
+                }
+            } else if (recordingState.value == null &&
+                ((wasCharging != null && wasCharging != reading.isCharging) ||
+                    (wasPluggedIn != null && wasPluggedIn != isPluggedIn))
+            ) {
+                sessionStartEpochMs = now
+                accumulatedWh = 0.0
+                peakWatts = 0.0
+                previousEnergyWatts = 0.0
+                smoothedWatts = null
+                currentSampleCount = 0
+                currentSumMa = 0.0
+                minCurrentMa = 0.0
+                maxCurrentMa = 0.0
             }
             lastChargingState = reading.isCharging
+            lastPluggedState = isPluggedIn
 
             if (sessionStartEpochMs == 0L) {
                 sessionStartEpochMs = now
@@ -423,7 +489,15 @@ class DefaultMeterRepository @Inject constructor(
                 )
                 if (triggeredAlert != null) {
                     _activeSpeedAlert.value = triggeredAlert
-                    speedAlertNotifier.notify(triggeredAlert, prefs.temperatureUnit)
+                    speedAlertNotifier.notify(
+                        alert = triggeredAlert,
+                        temperatureUnit = prefs.temperatureUnit,
+                        highPrioritySafety = prefs.highPrioritySafetyAlerts,
+                        automationBroadcastEnabled = prefs.automationBroadcastEnabled,
+                        levelPercent = reading.levelPercent,
+                        watts = smoothed,
+                        tempCelsius = reading.tempCelsius,
+                    )
                 }
             }
 
@@ -524,10 +598,11 @@ class DefaultMeterRepository @Inject constructor(
             isCharging = reading.isCharging,
             isFull = reading.isFull,
             chargingPhase = PowerCalculator.classifyChargingPhase(
-                isCharging = reading.isCharging && currentMa >= 0.0,
+                isCharging = reading.isCharging,
                 isFull = reading.isFull,
                 plugSource = reading.plugSource,
                 watts = smoothed,
+                currentMa = currentMa,
             ),
             thermalZone = PowerCalculator.classifyThermalZone(reading.tempCelsius),
             plugSource = reading.plugSource,

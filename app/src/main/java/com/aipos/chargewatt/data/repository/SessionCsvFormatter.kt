@@ -55,6 +55,12 @@ internal object SessionCsvFormatter {
     private val archiveJson = Json {
         prettyPrint = true
         encodeDefaults = true
+        ignoreUnknownKeys = true
+        isLenient = true
+    }
+
+    fun parseFullJsonArchive(jsonText: String): ChargeWattArchiveDto {
+        return archiveJson.decodeFromString(ChargeWattArchiveDto.serializer(), jsonText)
     }
 
     fun format(

@@ -1,9 +1,13 @@
 package com.aipos.chargewatt.domain.meter
 
+import com.aipos.chargewatt.domain.model.ChargerBenchmarkEntry
 import com.aipos.chargewatt.domain.model.ChargingPhase
+import com.aipos.chargewatt.domain.model.ChargingSessionSummary
 import com.aipos.chargewatt.domain.model.CurrentUnitMode
 import com.aipos.chargewatt.domain.model.GaugeScale
 import com.aipos.chargewatt.domain.model.PlugSource
+import com.aipos.chargewatt.domain.model.SessionAnalytics
+import com.aipos.chargewatt.domain.model.TelemetryPoint
 import com.aipos.chargewatt.domain.model.TemperatureUnit
 import com.aipos.chargewatt.domain.model.ThermalZone
 import java.util.Locale
@@ -112,9 +116,11 @@ object PowerCalculator {
         isFull: Boolean,
         plugSource: PlugSource,
         watts: Double,
+        currentMa: Double = 0.0,
     ): ChargingPhase = when {
         isFull -> ChargingPhase.FULL
-        !isCharging -> ChargingPhase.DISCHARGING
+        plugSource == PlugSource.UNPLUGGED && !isCharging -> ChargingPhase.DISCHARGING
+        !isCharging || currentMa < 0.0 -> ChargingPhase.PLUGGED_IDLE
         plugSource == PlugSource.WIRELESS -> ChargingPhase.WIRELESS
         watts >= 25.0 -> ChargingPhase.TURBO_FAST
         watts >= 10.0 -> ChargingPhase.FAST
@@ -171,6 +177,72 @@ object PowerCalculator {
         val converted = formatTemperature(tempCelsius, unit)
         val suffix = if (unit == TemperatureUnit.CELSIUS) "°C" else "°F"
         return String.format(Locale.US, "%.1f %s", converted, suffix)
+    }
+
+    /**
+     * Computes session speed (% gained per 10 min) and time spent at or above thermalThresholdCelsius.
+     */
+    fun computeSessionAnalytics(
+        samples: List<TelemetryPoint>,
+        sessionStartEpochMs: Long,
+        sessionEndEpochMs: Long?,
+        startLevelPct: Int,
+        endLevelPct: Int,
+        thermalThresholdCelsius: Double,
+    ): SessionAnalytics {
+        val endMs = sessionEndEpochMs ?: samples.lastOrNull()?.timestampEpochMs ?: sessionStartEpochMs
+        val durationSec = ((endMs - sessionStartEpochMs).coerceAtLeast(0L)) / 1000L
+        val socDelta = (endLevelPct - startLevelPct).coerceAtLeast(0)
+        val ratePer10Min = if (durationSec >= 60L && socDelta > 0) {
+            socDelta.toDouble() / (durationSec / 600.0)
+        } else {
+            null
+        }
+
+        var warmMs = 0L
+        if (samples.size >= 2) {
+            for (i in 0 until samples.lastIndex) {
+                val curr = samples[i]
+                val next = samples[i + 1]
+                val dt = (next.timestampEpochMs - curr.timestampEpochMs).coerceIn(0L, 60_000L)
+                if (curr.tempCelsius >= thermalThresholdCelsius) {
+                    warmMs += dt
+                }
+            }
+        }
+        return SessionAnalytics(
+            chargeRatePctPer10Min = ratePer10Min,
+            warmThrottleSeconds = warmMs / 1000L,
+            warmThresholdCelsius = thermalThresholdCelsius,
+        )
+    }
+
+    /**
+     * Aggregates completed/recorded sessions by charger tag into a ranked benchmark leaderboard.
+     */
+    fun computeChargerLeaderboard(
+        sessions: List<ChargingSessionSummary>,
+    ): List<ChargerBenchmarkEntry> {
+        return sessions
+            .mapNotNull { session ->
+                val cleanTag = session.chargerTag?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                cleanTag to session
+            }
+            .groupBy({ it.first }, { it.second })
+            .map { (tag, group) ->
+                ChargerBenchmarkEntry(
+                    chargerTag = tag,
+                    sessionCount = group.size,
+                    peakWatts = group.maxOf { it.peakWatts },
+                    avgWatts = group.map { it.avgWatts }.average(),
+                    avgMaxTempCelsius = group.map { it.maxTempCelsius }.average(),
+                )
+            }
+            .sortedWith(
+                compareByDescending<ChargerBenchmarkEntry> { it.avgWatts }
+                    .thenByDescending { it.peakWatts }
+                    .thenBy { it.chargerTag }
+            )
     }
 }
 

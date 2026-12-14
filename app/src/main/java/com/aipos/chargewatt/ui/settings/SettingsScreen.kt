@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +38,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -76,14 +78,16 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aipos.chargewatt.BuildConfig
 import com.aipos.chargewatt.R
-import com.aipos.chargewatt.domain.meter.ChargingAlertEvaluator
 import com.aipos.chargewatt.domain.meter.PowerCalculator
+import com.aipos.chargewatt.domain.model.BatteryChemistry
 import com.aipos.chargewatt.domain.model.CurrentUnitMode
 import com.aipos.chargewatt.domain.model.GaugeScale
 import com.aipos.chargewatt.domain.model.TemperatureUnit
 import com.aipos.chargewatt.domain.model.ThemeMode
+import com.aipos.chargewatt.ui.components.WhatsNewSheet
 import com.aipos.chargewatt.ui.theme.ChargeWattThemeExtras
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @Composable
 fun SettingsRoute(
@@ -301,6 +305,51 @@ fun SettingsScreen(
                 }
             }
 
+            // Battery Chemistry Profile Selector
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_battery_chemistry),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.settings_battery_chemistry_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    BatteryChemistry.entries.forEach { chem ->
+                        val labelRes = when (chem) {
+                            BatteryChemistry.AUTO -> R.string.settings_chemistry_auto
+                            BatteryChemistry.SI_C -> R.string.settings_chemistry_sic
+                            BatteryChemistry.LI_ION -> R.string.settings_chemistry_li_ion
+                            BatteryChemistry.LI_PO -> R.string.settings_chemistry_li_po
+                            BatteryChemistry.LIFEPO4 -> R.string.settings_chemistry_lifepo4
+                        }
+                        FilterChip(
+                            selected = prefs.batteryChemistry == chem,
+                            onClick = { onEvent(SettingsEvent.SetBatteryChemistry(chem)) },
+                            label = {
+                                Text(
+                                    text = stringResource(labelRes),
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+
             HorizontalDivider(
                 color = colorScheme.outlineVariant.copy(alpha = 0.35f),
                 modifier = Modifier.padding(vertical = 8.dp),
@@ -409,12 +458,43 @@ fun SettingsScreen(
                         description = stringResource(
                             R.string.settings_alerts_high_temp_desc,
                             PowerCalculator.formatTemperatureWithUnit(
-                                ChargingAlertEvaluator.HIGH_TEMP_THRESHOLD_C,
+                                prefs.highTempThresholdCelsius.toDouble(),
                                 prefs.temperatureUnit,
                             ),
                         ),
                         checked = prefs.highTempAlertEnabled,
                         onCheckedChange = { onEvent(SettingsEvent.SetHighTempAlertEnabled(it)) },
+                    )
+
+                    AnimatedVisibility(visible = prefs.highTempAlertEnabled) {
+                        SettingsSegmentedRow(
+                            title = stringResource(R.string.settings_alerts_high_temp_threshold),
+                            options = listOf(36, 38, 40, 42),
+                            selected = prefs.highTempThresholdCelsius,
+                            labelFor = { tempC ->
+                                val converted = PowerCalculator.formatTemperature(
+                                    tempC.toDouble(),
+                                    prefs.temperatureUnit,
+                                )
+                                val unitSuffix = if (prefs.temperatureUnit == TemperatureUnit.CELSIUS) "°C" else "°F"
+                                "${converted.roundToInt()}$unitSuffix"
+                            },
+                            onSelect = { onEvent(SettingsEvent.SetHighTempThresholdCelsius(it)) },
+                        )
+                    }
+
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.settings_alerts_high_priority_safety),
+                        description = stringResource(R.string.settings_alerts_high_priority_safety_desc),
+                        checked = prefs.highPrioritySafetyAlerts,
+                        onCheckedChange = { onEvent(SettingsEvent.SetHighPrioritySafetyAlerts(it)) },
+                    )
+
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.settings_alerts_automation_broadcast),
+                        description = stringResource(R.string.settings_alerts_automation_broadcast_desc),
+                        checked = prefs.automationBroadcastEnabled,
+                        onCheckedChange = { onEvent(SettingsEvent.SetAutomationBroadcastEnabled(it)) },
                     )
                 }
             }
@@ -483,6 +563,12 @@ fun SettingsScreen(
                     BuildConfig.VERSION_NAME,
                     BuildConfig.VERSION_CODE,
                 ),
+            )
+
+            SettingsInfoRow(
+                title = stringResource(R.string.settings_about_whats_new_title),
+                description = stringResource(R.string.settings_about_whats_new_desc),
+                onClick = { onEvent(SettingsEvent.OpenWhatsNew) },
             )
 
             SettingsInfoRow(
@@ -571,6 +657,12 @@ fun SettingsScreen(
             initialCapacity = prefs.designCapacityMah,
             onDismiss = { onEvent(SettingsEvent.DismissCapacityDialog) },
             onSave = { onEvent(SettingsEvent.SaveDesignCapacity(it)) },
+        )
+    }
+
+    if (state.showWhatsNewSheet) {
+        WhatsNewSheet(
+            onDismiss = { onEvent(SettingsEvent.DismissWhatsNew) },
         )
     }
 }

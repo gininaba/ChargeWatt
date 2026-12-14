@@ -1,9 +1,11 @@
 package com.aipos.chargewatt.domain.meter
 
 import com.aipos.chargewatt.domain.model.ChargingPhase
+import com.aipos.chargewatt.domain.model.ChargingSessionSummary
 import com.aipos.chargewatt.domain.model.CurrentUnitMode
 import com.aipos.chargewatt.domain.model.GaugeScale
 import com.aipos.chargewatt.domain.model.PlugSource
+import com.aipos.chargewatt.domain.model.TelemetryPoint
 import com.aipos.chargewatt.domain.model.TemperatureUnit
 import com.aipos.chargewatt.domain.model.ThermalZone
 import org.junit.Assert.assertEquals
@@ -155,6 +157,14 @@ class PowerCalculatorTest {
             ChargingPhase.DISCHARGING,
             PowerCalculator.classifyChargingPhase(false, false, PlugSource.UNPLUGGED, 3.2),
         )
+        assertEquals(
+            ChargingPhase.PLUGGED_IDLE,
+            PowerCalculator.classifyChargingPhase(false, false, PlugSource.AC, 0.5),
+        )
+        assertEquals(
+            ChargingPhase.PLUGGED_IDLE,
+            PowerCalculator.classifyChargingPhase(true, false, PlugSource.USB, 1.5, currentMa = -350.0),
+        )
         assertEquals(ThermalZone.COLD, PowerCalculator.classifyThermalZone(12.0))
         assertEquals(ThermalZone.OPTIMAL, PowerCalculator.classifyThermalZone(34.2))
         assertEquals(ThermalZone.WARM, PowerCalculator.classifyThermalZone(39.5))
@@ -203,6 +213,46 @@ class PowerCalculatorTest {
     fun formatTemperature_convertsToFahrenheit() {
         assertEquals(34.2, PowerCalculator.formatTemperature(34.2, TemperatureUnit.CELSIUS), 0.001)
         assertEquals(93.56, PowerCalculator.formatTemperature(34.2, TemperatureUnit.FAHRENHEIT), 0.01)
+    }
+
+    @Test
+    fun computeSessionAnalytics_calculatesChargeRateAndTimeAboveThreshold() {
+        val t0 = 1_000_000L
+        val samples = listOf(
+            TelemetryPoint(t0, 45.0, 4.2, 5000.0, 36.0, 20),
+            TelemetryPoint(t0 + 60_000L, 44.0, 4.2, 4900.0, 40.5, 24),
+            TelemetryPoint(t0 + 180_000L, 28.0, 4.3, 3200.0, 41.2, 30),
+            TelemetryPoint(t0 + 300_000L, 22.0, 4.3, 2500.0, 38.0, 35),
+        )
+        val analytics = PowerCalculator.computeSessionAnalytics(
+            samples = samples,
+            sessionStartEpochMs = t0,
+            sessionEndEpochMs = t0 + 300_000L, // 5 min, +15% => +30% per 10 min
+            startLevelPct = 20,
+            endLevelPct = 35,
+            thermalThresholdCelsius = 40.0,
+        )
+        assertEquals(30.0, analytics.chargeRatePctPer10Min!!, 0.01)
+        // Two hot segments: [60s..180s] capped to 60s + [180s..300s] capped to 60s => 120s
+        assertEquals(120L, analytics.warmThrottleSeconds)
+    }
+
+    @Test
+    fun computeChargerLeaderboard_groupsTaggedSessionsAndRanksByAvgWatts() {
+        val sessions = listOf(
+            ChargingSessionSummary(1L, 1000L, 2000L, 20, 60, 65.0, 48.0, 39.0, 10.0, PlugSource.AC, false, "Tecno 70W"),
+            ChargingSessionSummary(2L, 3000L, 4000L, 20, 70, 68.0, 52.0, 41.0, 12.0, PlugSource.AC, false, "Tecno 70W"),
+            ChargingSessionSummary(3L, 5000L, 6000L, 30, 60, 20.0, 18.0, 34.0, 5.0, PlugSource.USB, false, "Car USB-C"),
+            ChargingSessionSummary(4L, 7000L, 8000L, 10, 20, 10.0, 8.0, 32.0, 2.0, PlugSource.AC, false, null),
+        )
+        val leaderboard = PowerCalculator.computeChargerLeaderboard(sessions)
+        assertEquals(2, leaderboard.size)
+        assertEquals("Tecno 70W", leaderboard[0].chargerTag)
+        assertEquals(2, leaderboard[0].sessionCount)
+        assertEquals(68.0, leaderboard[0].peakWatts, 0.01)
+        assertEquals(50.0, leaderboard[0].avgWatts, 0.01)
+        assertEquals(40.0, leaderboard[0].avgMaxTempCelsius, 0.01)
+        assertEquals("Car USB-C", leaderboard[1].chargerTag)
     }
 }
 

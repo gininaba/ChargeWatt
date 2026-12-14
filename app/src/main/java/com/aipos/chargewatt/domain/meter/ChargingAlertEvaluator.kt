@@ -19,7 +19,7 @@ class ChargingAlertEvaluator {
         const val POWER_DROP_MAX_SOC_PCT = 80
         const val POWER_DROP_RATIO = 0.50
         const val MIN_PEAK_FOR_DROP_WATTS = 15.0
-        const val HIGH_TEMP_THRESHOLD_C = 42.0
+        const val HIGH_TEMP_THRESHOLD_C = 40.0
         const val HIGH_TEMP_SUSTAIN_MS = 10_000L
     }
 
@@ -38,6 +38,7 @@ class ChargingAlertEvaluator {
     private var lastSlowThreshold: Int = -1
     private var lastTargetThreshold: Int? = -1
     private var lastChargeLimitTarget: Int? = -1
+    private var lastHighTempThreshold: Int = -1
 
     fun reset() {
         sessionPlugInMs = 0L
@@ -82,20 +83,26 @@ class ChargingAlertEvaluator {
             lastChargeLimitTarget = prefs.chargeLimitTargetPct
             chargeLimitFired = false
         }
+        if (lastHighTempThreshold != prefs.highTempThresholdCelsius) {
+            lastHighTempThreshold = prefs.highTempThresholdCelsius
+            highTempFired = false
+            highTempSinceMs = null
+        }
 
         if (sessionPlugInMs == 0L) {
             sessionPlugInMs = timestampEpochMs
         }
 
         // 0a. High Battery Temperature Warning (safety first — evaluated before warm-up)
+        val tempThresholdC = prefs.highTempThresholdCelsius.toDouble()
         if (prefs.highTempAlertEnabled && !highTempFired) {
-            if (tempCelsius >= HIGH_TEMP_THRESHOLD_C) {
+            if (tempCelsius >= tempThresholdC) {
                 val since = highTempSinceMs ?: timestampEpochMs.also { highTempSinceMs = it }
                 if (timestampEpochMs - since >= HIGH_TEMP_SUSTAIN_MS) {
                     highTempFired = true
                     return ChargingSpeedAlert.HighTemperatureWarning(
                         tempCelsius = tempCelsius,
-                        thresholdCelsius = HIGH_TEMP_THRESHOLD_C,
+                        thresholdCelsius = tempThresholdC,
                         timestampEpochMs = timestampEpochMs,
                     )
                 }

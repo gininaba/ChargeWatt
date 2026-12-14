@@ -129,6 +129,7 @@ fun SessionDetailScreen(
     SessionDetailPane(
         detail = detail,
         temperatureUnit = state.temperatureUnit,
+        highTempThresholdCelsius = state.highTempThresholdCelsius,
         showBackButton = true,
         onNavigateBack = onNavigateBack,
         onOpenEditTag = { onEvent(SessionDetailEvent.OpenEditTagDialog) },
@@ -191,6 +192,7 @@ internal fun SessionDetailPane(
     onExportCsv: () -> Unit,
     onRequestDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    highTempThresholdCelsius: Int = 40,
     containerColor: Color = MaterialTheme.colorScheme.surface,
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -276,6 +278,20 @@ internal fun SessionDetailPane(
                 session.maxTempCelsius,
                 temperatureUnit,
             )
+            val thresholdFormatted = PowerCalculator.formatTemperatureWithUnit(
+                highTempThresholdCelsius.toDouble(),
+                temperatureUnit,
+            )
+            val analytics = remember(detail.samples, session, highTempThresholdCelsius) {
+                PowerCalculator.computeSessionAnalytics(
+                    samples = detail.samples,
+                    sessionStartEpochMs = session.startTimeEpochMs,
+                    sessionEndEpochMs = session.endTimeEpochMs,
+                    startLevelPct = session.startLevelPct,
+                    endLevelPct = session.endLevelPct,
+                    thermalThresholdCelsius = highTempThresholdCelsius.toDouble(),
+                )
+            }
             val cardColor = if (showBackButton) {
                 colorScheme.surfaceContainerLow
             } else {
@@ -387,6 +403,17 @@ internal fun SessionDetailPane(
                                         tempUnitStr,
                                     ),
                                 )
+                                if (analytics.warmThrottleSeconds > 0L ||
+                                    session.maxTempCelsius >= highTempThresholdCelsius
+                                ) {
+                                    ChartLegendDot(
+                                        color = colorScheme.error.copy(alpha = 0.7f),
+                                        label = stringResource(
+                                            R.string.session_detail_legend_thermal_zone,
+                                            thresholdFormatted,
+                                        ),
+                                    )
+                                }
                             }
                         }
 
@@ -402,6 +429,7 @@ internal fun SessionDetailPane(
                                 samples = detail.samples,
                                 sessionStartEpochMs = session.startTimeEpochMs,
                                 temperatureUnit = temperatureUnit,
+                                thermalThresholdCelsius = highTempThresholdCelsius.toDouble(),
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
@@ -449,7 +477,37 @@ internal fun SessionDetailPane(
                         DetailMetricRow(
                             label = stringResource(R.string.session_detail_max_temp),
                             value = String.format(Locale.US, "%.1f %s", maxTempFormatted, tempUnitStr),
+                            valueColor = if (session.maxTempCelsius >= highTempThresholdCelsius) {
+                                colorScheme.error
+                            } else {
+                                colorScheme.onSurface
+                            },
                         )
+                        HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.35f))
+                        DetailMetricRow(
+                            label = stringResource(R.string.session_detail_time_above_temp, thresholdFormatted),
+                            value = if (analytics.warmThrottleSeconds > 0L) {
+                                formatElapsed(analytics.warmThrottleSeconds)
+                            } else {
+                                stringResource(R.string.session_detail_time_above_temp_none)
+                            },
+                            valueColor = if (analytics.warmThrottleSeconds > 0L) {
+                                colorScheme.error
+                            } else {
+                                ChargeWattThemeExtras.extendedColors.success
+                            },
+                        )
+                        if (analytics.chargeRatePctPer10Min != null) {
+                            HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.35f))
+                            DetailMetricRow(
+                                label = stringResource(R.string.session_detail_charge_rate),
+                                value = stringResource(
+                                    R.string.session_detail_charge_rate_format,
+                                    analytics.chargeRatePctPer10Min,
+                                ),
+                                valueColor = colorScheme.primary,
+                            )
+                        }
                         HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.35f))
                         DetailMetricRow(
                             label = stringResource(R.string.session_detail_duration),

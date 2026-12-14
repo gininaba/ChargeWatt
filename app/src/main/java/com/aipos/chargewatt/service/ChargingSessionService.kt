@@ -100,12 +100,12 @@ class ChargingSessionService : LifecycleService() {
                         RecordingEvent.DiscardedShortSession -> {
                             telemetryJob?.cancel()
                             telemetryJob = null
-                            eventJob?.cancel()
-                            eventJob = null
                             ChargeWattTileService.requestSync(this@ChargingSessionService)
                             ChargeWattGlanceWidget.requestUpdate(this@ChargingSessionService)
                             stopForeground(STOP_FOREGROUND_REMOVE)
                             stopSelf()
+                            eventJob = null
+                            return@collect
                         }
                     }
                 }

@@ -8,8 +8,8 @@ Android devices expose battery electrical data through `BatteryManager` and `Int
 
 `AndroidBatteryTelemetrySource` merges two inputs on `Dispatchers.IO`:
 
-1. **`Intent.ACTION_BATTERY_CHANGED` broadcast receiver**: delivers immediate updates on level, plug state, charging status, pack voltage (`EXTRA_VOLTAGE` in mV), temperature (`EXTRA_TEMPERATURE` in tenths of °C), health code, chemistry (`EXTRA_TECHNOLOGY`), and Android 14+ cycle count (`EXTRA_CYCLE_COUNT`).
-2. **Configurable ticker (`250 ms`, `500 ms`, or `1000 ms`)**: queries instantaneous `BatteryManager` properties between broadcasts:
+1. **System battery & power broadcast receiver**: listens to `ACTION_BATTERY_CHANGED`, `ACTION_POWER_CONNECTED`, and `ACTION_POWER_DISCONNECTED` for immediate updates on level, plug state, charging status, pack voltage (`EXTRA_VOLTAGE` in mV), temperature (`EXTRA_TEMPERATURE` in tenths of °C), health code, chemistry (`EXTRA_TECHNOLOGY`), and Android 14+ cycle count (`EXTRA_CYCLE_COUNT`).
+2. **Configurable ticker (`250 ms`, `500 ms`, or `1000 ms`)**: queries the live sticky `ACTION_BATTERY_CHANGED` intent (avoiding stale state when screen-off broadcasts are throttled) alongside instantaneous `BatteryManager` properties:
    - `BATTERY_PROPERTY_CURRENT_NOW` (instantaneous current)
    - `BATTERY_PROPERTY_CHARGE_COUNTER` (remaining charge in `µAh`)
    - `BatteryManager.computeChargeTimeRemaining()` (OS estimate in ms on API 28+)
@@ -38,7 +38,7 @@ The Android specification defines `BATTERY_PROPERTY_CURRENT_NOW` in microamperes
 
 Some kernels emit positive current during charging and negative during discharge; others invert that convention.
 
-- When unplugged (`!isCharging && !isFull`), net current is physically guaranteed to be discharging (`-mA`), and `DefaultMeterRepository` automatically records whether the kernel's raw unplugged reading was positive (`autoDetectedInvertedPolarity`).
+- When unplugged (`!isCharging && !isFull`), net current is physically guaranteed to be discharging (`-mA`), and `DefaultMeterRepository` persists whether the kernel's raw unplugged reading was positive (`detectedInvertedPolarity` in DataStore) so cold launches while already plugged in retain accurate polarity. A cold-start AC fallback also latches inverted polarity if sustained AC charging exceeds `2,000 mA` negative or SoC rises under negative raw current.
 - While plugged in (`isCharging` or `isFull`), raw sensor sign is preserved (flipped when **Invert Current Polarity** is enabled or inverted kernel polarity was detected), so heavy load on a weak USB port reports genuine net battery drain (`-mA`) and does not inflate charging **Energy Added (`Wh`)**.
 
 ### 3. Power Formula and Dual-Cell Series Scaling
@@ -83,11 +83,14 @@ $$\Delta E_{\text{Wh}} = \frac{P_{\text{raw}}(t-1) + P_{\text{raw}}(t)}{2} \time
 | Charging Phase | Rule |
 |---|---|
 | **Fully Charged** | `BATTERY_STATUS_FULL` |
-| **Discharging** | `!isCharging` |
+| **Plugged • Idle** | Plugged in (`plugSource != UNPLUGGED`) while `!isCharging` (bypass charging, OEM charge limit, PD handshake) or `currentMa < 0.0` (weak-port net drain) |
+| **Discharging** | Unplugged (`plugSource == UNPLUGGED`) and `!isCharging` |
 | **Wireless Charging** | `PlugSource.WIRELESS` |
 | **Turbo Charging** | Wired charging at `>= 25.0 W` |
 | **Fast Charging** | Wired charging at `10.0 W – 24.9 W` |
 | **Standard Charging** | Wired charging under `10.0 W` |
+
+> **Silicon-Carbon (`Si-C`) Battery Note:** Linux kernels currently report Silicon-Carbon anode cells as `Li-ion` via `EXTRA_TECHNOLOGY`. Users can override **Battery Chemistry** (`Auto`, `Si-C`, `Li-ion`, `Li-Po`, `LiFePO4`) in **Settings → Calibration & Hardware** to display accurate chemistry and `Si-C` longevity guidance on the **Health** screen.
 
 | Thermal Zone | Battery Temperature Range |
 |---|---|
@@ -113,6 +116,6 @@ timestamp_epoch_ms,elapsed_sec,watts,voltage_v,current_ma,temp_c,battery_pct,cha
 2. **All-Sessions Summary CSV** (`History > Export > Export Summary CSV (All)`, `chargewatt_all_sessions_summary.csv`):
    One benchmark row per recorded session (`session_id,start_time_iso,end_time_iso,duration_sec,plug_source,charger_tag,start_pct,end_pct,peak_watts,avg_watts,energy_wh,max_temp_c,sample_count,notes`).
 
-3. **Full JSON Archive** (`History > Export > Export Full Backup (JSON)`, `chargewatt_backup.json`):
-   Pretty-printed `kotlinx.serialization` JSON archive (`schemaVersion: 1`) containing all sessions, metadata, and raw telemetry samples.
+3. **Full JSON Archive & Restore** (`History > Export / Import`, `chargewatt_backup.json`):
+   Pretty-printed `kotlinx.serialization` JSON archive (`schemaVersion: 1`) containing all sessions, metadata, and raw telemetry samples. Archives can be imported back into **History** via Android's document picker (`OpenDocument`) with automatic duplicate-session deduplication and finite-number sanitization.
 

@@ -12,7 +12,7 @@ Charging speed alerts catch loose USB-C cables, underpowered bricks, failed PD h
 | **Target Speed Reached** | `smoothedWatts >= targetSpeedThresholdWatts` (`20W`, `30W`, `45W`, `60W`, or `Off`) sustained for `3 s`. | Evaluated immediately without the 15s warm-up delay. Fires once per plug-in session. |
 | **Power Drop Detected** | `smoothedWatts <= peakWatts * 0.50` sustained for `10 s` when `peakWatts >= max(15 W, 1.5 × slowThreshold)`. | Requires warm-up elapsed and battery `< 80%` SoC. Fires once per plug-in session. |
 | **Charge Limit Reached** | `levelPercent >= chargeLimitTargetPct` (`80%`, `85%`, `90%`, or `Off`). | Evaluated immediately while charging. Fires once per session; changing the target resets the latch. |
-| **High Battery Temperature** | `tempCelsius >= 42.0 °C` sustained for `10 s` while charging. | Evaluated immediately before warm-up for battery safety. Formats in °C or °F per user preference. Fires once per plug-in session. |
+| **High Battery Temperature** | `tempCelsius >= highTempThresholdCelsius` (`36 °C`, `38 °C`, `40 °C` default, or `42 °C`) sustained for `10 s` while charging. | Evaluated immediately before warm-up for battery safety. Formats in °C or °F per user preference. Fires once per plug-in session; changing the threshold resets the latch. |
 
 ---
 
@@ -29,7 +29,7 @@ stateDiagram-v2
     Monitoring --> Idle: Unplugged / Full (Resets all flags)
 ```
 
-Changing `slowChargeThresholdWatts` or `targetSpeedThresholdWatts` in **Settings** resets the corresponding flag immediately so you can test new thresholds without unplugging.
+Changing `slowChargeThresholdWatts`, `targetSpeedThresholdWatts`, `chargeLimitTargetPct`, or `highTempThresholdCelsius` in **Settings** resets the corresponding flag immediately so you can test new thresholds without unplugging.
 
 ---
 
@@ -38,7 +38,8 @@ Changing `slowChargeThresholdWatts` or `targetSpeedThresholdWatts` in **Settings
 When `ChargingAlertEvaluator.evaluate(...)` returns an alert:
 
 1. **In-App Banner (`MeterScreen`)**: `DefaultMeterRepository.activeSpeedAlert` updates, sliding in a dismissible Material 3 banner above the galvanometer card (`LiveRegionMode.Polite` for TalkBack). Unplugging or tapping the close button dismisses it.
-2. **Android Notification (`AndroidSpeedAlertNotifier`)**: Posts to the dedicated `charging_speed_alerts` channel (`IMPORTANCE_DEFAULT`), separate from the silent `charging_session_recording` channel (`IMPORTANCE_LOW`). You can customize sound, vibration, or mute per channel in Android system notification settings.
+2. **Android Notification (`AndroidSpeedAlertNotifier`)**: Posts to `charging_speed_alerts` (`IMPORTANCE_DEFAULT`), or to `charging_safety_alerts` (`IMPORTANCE_HIGH` with sound and vibration) for Charge Limit & High Temperature warnings when **Audible Safety Alerts** is enabled—both separate from the silent `charging_session_recording` channel (`IMPORTANCE_LOW`).
+3. **Optional Automation Broadcast (`ACTION_ALERT_TRIGGERED`)**: When **Automation Broadcasts** is enabled in Settings, ChargeWatt sends `com.aipos.chargewatt.ACTION_ALERT_TRIGGERED` with extras `alert_type` (`HIGH_TEMP`, `CHARGE_LIMIT`, `SLOW_CHARGE`, `TARGET_SPEED`, `POWER_DROP`), `temp_c` (`Double`), `soc_pct` (`Int`), `watts` (`Double`), and `timestamp_ms` (`Long`) for Tasker, MacroDroid, or Home Assistant smart-plug cutoffs without root.
 
 ### Notification IDs
 

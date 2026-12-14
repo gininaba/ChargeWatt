@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aipos.chargewatt.data.preferences.PreferencesRepository
+import com.aipos.chargewatt.domain.model.BatteryChemistry
 import com.aipos.chargewatt.domain.model.CurrentUnitMode
 import com.aipos.chargewatt.domain.model.GaugeScale
 import com.aipos.chargewatt.domain.model.TemperatureUnit
@@ -21,6 +22,7 @@ import javax.inject.Inject
 data class SettingsUiState(
     val preferences: UserPreferences = UserPreferences(),
     val showCapacityDialog: Boolean = false,
+    val showWhatsNewSheet: Boolean = false,
 )
 
 sealed interface SettingsEvent {
@@ -42,9 +44,15 @@ sealed interface SettingsEvent {
     data class SetSpeedDropAlertEnabled(val enabled: Boolean) : SettingsEvent
     data class SetChargeLimitTargetPct(val percent: Int?) : SettingsEvent
     data class SetHighTempAlertEnabled(val enabled: Boolean) : SettingsEvent
+    data class SetHighTempThresholdCelsius(val celsius: Int) : SettingsEvent
+    data class SetHighPrioritySafetyAlerts(val enabled: Boolean) : SettingsEvent
+    data class SetAutomationBroadcastEnabled(val enabled: Boolean) : SettingsEvent
+    data class SetBatteryChemistry(val chemistry: BatteryChemistry) : SettingsEvent
     data object OpenCapacityDialog : SettingsEvent
     data object DismissCapacityDialog : SettingsEvent
     data class SaveDesignCapacity(val capacityMah: Int?) : SettingsEvent
+    data object OpenWhatsNew : SettingsEvent
+    data object DismissWhatsNew : SettingsEvent
 }
 
 @HiltViewModel
@@ -119,6 +127,18 @@ class SettingsViewModel @Inject constructor(
             is SettingsEvent.SetHighTempAlertEnabled -> launchUpdate {
                 preferencesRepository.setHighTempAlertEnabled(event.enabled)
             }
+            is SettingsEvent.SetHighTempThresholdCelsius -> launchUpdate {
+                preferencesRepository.setHighTempThresholdCelsius(event.celsius)
+            }
+            is SettingsEvent.SetHighPrioritySafetyAlerts -> launchUpdate {
+                preferencesRepository.setHighPrioritySafetyAlerts(event.enabled)
+            }
+            is SettingsEvent.SetAutomationBroadcastEnabled -> launchUpdate {
+                preferencesRepository.setAutomationBroadcastEnabled(event.enabled)
+            }
+            is SettingsEvent.SetBatteryChemistry -> launchUpdate {
+                preferencesRepository.setBatteryChemistry(event.chemistry)
+            }
             SettingsEvent.OpenCapacityDialog -> {
                 _state.update { it.copy(showCapacityDialog = true) }
             }
@@ -130,6 +150,12 @@ class SettingsViewModel @Inject constructor(
                 launchUpdate {
                     preferencesRepository.setDesignCapacityMah(event.capacityMah)
                 }
+            }
+            SettingsEvent.OpenWhatsNew -> {
+                _state.update { it.copy(showWhatsNewSheet = true) }
+            }
+            SettingsEvent.DismissWhatsNew -> {
+                _state.update { it.copy(showWhatsNewSheet = false) }
             }
         }
     }

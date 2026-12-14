@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.aipos.chargewatt.domain.model.BatteryChemistry
 import com.aipos.chargewatt.domain.model.CurrentUnitMode
 import com.aipos.chargewatt.domain.model.GaugeScale
 import com.aipos.chargewatt.domain.model.TemperatureUnit
@@ -41,6 +42,12 @@ interface PreferencesRepository {
     suspend fun setSpeedDropAlertEnabled(enabled: Boolean)
     suspend fun setChargeLimitTargetPct(percent: Int?)
     suspend fun setHighTempAlertEnabled(enabled: Boolean)
+    suspend fun setHighTempThresholdCelsius(celsius: Int)
+    suspend fun setHighPrioritySafetyAlerts(enabled: Boolean)
+    suspend fun setAutomationBroadcastEnabled(enabled: Boolean)
+    suspend fun setBatteryChemistry(chemistry: BatteryChemistry)
+    suspend fun setDetectedInvertedPolarity(inverted: Boolean)
+    suspend fun setLastSeenWhatsNewId(releaseId: Int)
 }
 
 @Singleton
@@ -68,6 +75,12 @@ class UserPreferencesRepository @Inject constructor(
         val SPEED_DROP_ALERT_ENABLED = booleanPreferencesKey("speed_drop_alert_enabled")
         val CHARGE_LIMIT_TARGET_PCT = intPreferencesKey("charge_limit_target_pct")
         val HIGH_TEMP_ALERT_ENABLED = booleanPreferencesKey("high_temp_alert_enabled")
+        val HIGH_TEMP_THRESHOLD_CELSIUS = intPreferencesKey("high_temp_threshold_celsius")
+        val HIGH_PRIORITY_SAFETY_ALERTS = booleanPreferencesKey("high_priority_safety_alerts")
+        val AUTOMATION_BROADCAST_ENABLED = booleanPreferencesKey("automation_broadcast_enabled")
+        val BATTERY_CHEMISTRY = stringPreferencesKey("battery_chemistry")
+        val DETECTED_INVERTED_POLARITY = booleanPreferencesKey("detected_inverted_polarity")
+        val LAST_SEEN_WHATS_NEW_ID = intPreferencesKey("last_seen_whats_new_id")
     }
 
     override val preferences: Flow<UserPreferences> = dataStore.data
@@ -102,6 +115,14 @@ class UserPreferencesRepository @Inject constructor(
                 speedDropAlertEnabled = prefs[Keys.SPEED_DROP_ALERT_ENABLED] ?: true,
                 chargeLimitTargetPct = prefs[Keys.CHARGE_LIMIT_TARGET_PCT]?.takeIf { it in 50..99 },
                 highTempAlertEnabled = prefs[Keys.HIGH_TEMP_ALERT_ENABLED] ?: true,
+                highTempThresholdCelsius = (prefs[Keys.HIGH_TEMP_THRESHOLD_CELSIUS] ?: 40).coerceIn(35, 45),
+                highPrioritySafetyAlerts = prefs[Keys.HIGH_PRIORITY_SAFETY_ALERTS] ?: false,
+                automationBroadcastEnabled = prefs[Keys.AUTOMATION_BROADCAST_ENABLED] ?: false,
+                batteryChemistry = prefs[Keys.BATTERY_CHEMISTRY]
+                    ?.let { runCatching { BatteryChemistry.valueOf(it) }.getOrNull() }
+                    ?: BatteryChemistry.AUTO,
+                detectedInvertedPolarity = prefs[Keys.DETECTED_INVERTED_POLARITY],
+                lastSeenWhatsNewId = prefs[Keys.LAST_SEEN_WHATS_NEW_ID] ?: 0,
             )
         }
 
@@ -189,6 +210,30 @@ class UserPreferencesRepository @Inject constructor(
 
     override suspend fun setHighTempAlertEnabled(enabled: Boolean) {
         dataStore.edit { it[Keys.HIGH_TEMP_ALERT_ENABLED] = enabled }
+    }
+
+    override suspend fun setHighTempThresholdCelsius(celsius: Int) {
+        dataStore.edit { it[Keys.HIGH_TEMP_THRESHOLD_CELSIUS] = celsius.coerceIn(35, 45) }
+    }
+
+    override suspend fun setHighPrioritySafetyAlerts(enabled: Boolean) {
+        dataStore.edit { it[Keys.HIGH_PRIORITY_SAFETY_ALERTS] = enabled }
+    }
+
+    override suspend fun setAutomationBroadcastEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.AUTOMATION_BROADCAST_ENABLED] = enabled }
+    }
+
+    override suspend fun setBatteryChemistry(chemistry: BatteryChemistry) {
+        dataStore.edit { it[Keys.BATTERY_CHEMISTRY] = chemistry.name }
+    }
+
+    override suspend fun setDetectedInvertedPolarity(inverted: Boolean) {
+        dataStore.edit { it[Keys.DETECTED_INVERTED_POLARITY] = inverted }
+    }
+
+    override suspend fun setLastSeenWhatsNewId(releaseId: Int) {
+        dataStore.edit { it[Keys.LAST_SEEN_WHATS_NEW_ID] = releaseId }
     }
 }
 

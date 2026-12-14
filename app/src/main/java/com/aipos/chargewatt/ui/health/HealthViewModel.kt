@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aipos.chargewatt.data.preferences.PreferencesRepository
 import com.aipos.chargewatt.data.repository.MeterRepository
+import com.aipos.chargewatt.domain.model.BatteryChemistry
 import com.aipos.chargewatt.domain.model.LiveTelemetrySnapshot
 import com.aipos.chargewatt.domain.model.TemperatureUnit
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -21,6 +22,7 @@ data class HealthUiState(
     val telemetry: LiveTelemetrySnapshot = LiveTelemetrySnapshot(),
     val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
     val designCapacityMah: Int? = null,
+    val batteryChemistry: BatteryChemistry = BatteryChemistry.AUTO,
 )
 
 @HiltViewModel
@@ -44,6 +46,7 @@ class HealthViewModel @Inject constructor(
                             telemetry = telemetry,
                             temperatureUnit = prefs.temperatureUnit,
                             designCapacityMah = prefs.designCapacityMah,
+                            batteryChemistry = prefs.batteryChemistry,
                         )
                     }
                 }

@@ -25,7 +25,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -53,11 +55,15 @@ fun SessionDualCurveChart(
     sessionStartEpochMs: Long,
     temperatureUnit: TemperatureUnit,
     modifier: Modifier = Modifier,
+    thermalThresholdCelsius: Double = 40.0,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val mono = ChargeWattThemeExtras.monoTypography
     val wattColor = colorScheme.primary
     val tempColor = colorScheme.tertiary
+    val thermalZoneFill = colorScheme.error.copy(alpha = 0.13f)
+    val thermalGuideColor = colorScheme.error.copy(alpha = 0.50f)
+    val thermalGuideDash = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f) }
     val gridColor = colorScheme.outlineVariant.copy(alpha = 0.35f)
 
     var selectedIndex by rememberSaveable(samples.size) { mutableStateOf<Int?>(null) }
@@ -248,8 +254,50 @@ fun SessionDualCurveChart(
                 topLeft = Offset((plotRight - endTimeLayout.size.width).coerceAtLeast(leftMargin), xAxisY),
             )
 
-            // Build curves
+            // Build curves & thermal-throttle zone shading
             val stepX = plotWidth / (samples.size - 1).coerceAtLeast(1)
+
+            var zoneStartIdx: Int? = null
+            for (idx in samples.indices) {
+                val isHot = samples[idx].tempCelsius >= thermalThresholdCelsius
+                if (isHot && zoneStartIdx == null) {
+                    zoneStartIdx = idx
+                } else if (!isHot && zoneStartIdx != null) {
+                    val startX = leftMargin + zoneStartIdx * stepX
+                    val endX = leftMargin + idx * stepX
+                    drawRect(
+                        color = thermalZoneFill,
+                        topLeft = Offset(startX, topMargin),
+                        size = Size((endX - startX).coerceAtLeast(2f), plotHeight),
+                    )
+                    zoneStartIdx = null
+                }
+            }
+            if (zoneStartIdx != null) {
+                val startX = leftMargin + zoneStartIdx * stepX
+                val endX = leftMargin + samples.lastIndex * stepX
+                drawRect(
+                    color = thermalZoneFill,
+                    topLeft = Offset(startX, topMargin),
+                    size = Size((endX - startX).coerceAtLeast(2f), plotHeight),
+                )
+            }
+
+            if (thermalThresholdCelsius in minTCelsius..maxTCelsius) {
+                val threshY = topMargin + plotHeight * (
+                    1f - ((thermalThresholdCelsius - minTCelsius) / (maxTCelsius - minTCelsius))
+                        .toFloat()
+                        .coerceIn(0f, 1f)
+                )
+                drawLine(
+                    color = thermalGuideColor,
+                    start = Offset(leftMargin, threshY),
+                    end = Offset(plotRight, threshY),
+                    strokeWidth = 1.5f,
+                    pathEffect = thermalGuideDash,
+                )
+            }
+
             val wattPath = Path()
             val tempPath = Path()
 

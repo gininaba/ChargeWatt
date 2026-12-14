@@ -147,10 +147,55 @@ class LocalSessionRepositoryTest {
             samplesBySession = mapOf(1L to listOf(sample)),
             exportedAtEpochMs = 1_700_020_000_000L,
         )
-        val decoded = Json.decodeFromString(ChargeWattArchiveDto.serializer(), jsonText)
+        val decoded = SessionCsvFormatter.parseFullJsonArchive(jsonText)
         assertEquals(1, decoded.schemaVersion)
         assertEquals(2, decoded.sessionCount)
         assertEquals(1, decoded.sessions.first().samples.size)
         assertEquals("Anker 65W", decoded.sessions.first().chargerTag)
+    }
+
+    @Test
+    fun parseFullJsonArchive_ignoresUnknownFieldsForForwardCompatibility() {
+        val rawJson = """
+            {
+              "schemaVersion": 1,
+              "exportedAtIso": "2026-12-14T12:00:00Z",
+              "sessionCount": 1,
+              "futureField": "ignored",
+              "sessions": [
+                {
+                  "id": 99,
+                  "startTimeEpochMs": 1700000000000,
+                  "startTimeIso": "2023-11-14T22:13:20Z",
+                  "endTimeEpochMs": 1700000600000,
+                  "endTimeIso": "2023-11-14T22:23:20Z",
+                  "startLevelPct": 20,
+                  "endLevelPct": 60,
+                  "peakWatts": 65.0,
+                  "avgWatts": 48.0,
+                  "maxTempCelsius": 37.5,
+                  "accumulatedWh": 9.8,
+                  "plugSource": "AC",
+                  "sampleCount": 1,
+                  "isActive": false,
+                  "chargerTag": "Tecno 70W",
+                  "samples": [
+                    {
+                      "timestampEpochMs": 1700000000000,
+                      "watts": 65.0,
+                      "voltageVolts": 4.2,
+                      "currentMa": 7738.0,
+                      "tempCelsius": 36.0,
+                      "levelPct": 20
+                    }
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+        val parsed = SessionCsvFormatter.parseFullJsonArchive(rawJson)
+        assertEquals(1, parsed.sessions.size)
+        assertEquals("Tecno 70W", parsed.sessions.first().chargerTag)
+        assertEquals(1, parsed.sessions.first().samples.size)
     }
 }

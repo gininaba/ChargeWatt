@@ -31,6 +31,7 @@ data class SessionDetailUiState(
     val isLoading: Boolean = true,
     val detail: SessionDetailData? = null,
     val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
+    val highTempThresholdCelsius: Int = 40,
     val recentChargerTags: List<String> = emptyList(),
     val showDeleteDialog: Boolean = false,
     val showEditTagDialog: Boolean = false,
@@ -76,13 +77,19 @@ class SessionDetailViewModel @Inject constructor(
                 preferencesRepository.preferences,
                 sessionRepository.observeRecentChargerTags(),
             ) { detail, prefs, recentTags ->
-                Triple(detail, prefs.temperatureUnit, recentTags)
-            }.collect { (detail, tempUnit, recentTags) ->
+                DetailStreamTuple(
+                    detail = detail,
+                    temperatureUnit = prefs.temperatureUnit,
+                    highTempThresholdCelsius = prefs.highTempThresholdCelsius,
+                    recentTags = recentTags,
+                )
+            }.collect { (detail, tempUnit, highTempThresholdC, recentTags) ->
                 _state.update { current ->
                     current.copy(
                         isLoading = false,
                         detail = detail,
                         temperatureUnit = tempUnit,
+                        highTempThresholdCelsius = highTempThresholdC,
                         recentChargerTags = recentTags,
                     )
                 }
@@ -141,3 +148,10 @@ class SessionDetailViewModel @Inject constructor(
         }
     }
 }
+
+private data class DetailStreamTuple(
+    val detail: SessionDetailData?,
+    val temperatureUnit: TemperatureUnit,
+    val highTempThresholdCelsius: Int,
+    val recentTags: List<String>,
+)

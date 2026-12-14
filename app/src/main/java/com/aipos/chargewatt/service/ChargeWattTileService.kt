@@ -13,6 +13,7 @@ import com.aipos.chargewatt.MainActivity
 import com.aipos.chargewatt.R
 import com.aipos.chargewatt.data.repository.MeterRepository
 import com.aipos.chargewatt.domain.model.LiveTelemetrySnapshot
+import com.aipos.chargewatt.domain.model.PlugSource
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -86,7 +87,7 @@ class ChargeWattTileService : TileService() {
             }
             tile.subtitle = when {
                 snapshot.isRecording -> getString(R.string.tile_subtitle_recording, snapshot.smoothedWatts)
-                snapshot.isCharging || snapshot.isFull -> getString(
+                snapshot.isCharging || snapshot.isFull || snapshot.plugSource != PlugSource.UNPLUGGED -> getString(
                     R.string.tile_subtitle_charging,
                     snapshot.smoothedWatts,
                     snapshot.levelPercent,

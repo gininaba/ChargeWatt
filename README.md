@@ -17,7 +17,7 @@
   <img src="https://img.shields.io/badge/Kotlin-2.2.10-3E5C9A?style=flat-square" alt="Kotlin 2.2.10" />
   <img src="https://img.shields.io/badge/Jetpack%20Compose-Material%203-1D46A8?style=flat-square" alt="Jetpack Compose Material 3" />
   <img src="https://img.shields.io/badge/AGP-9.5.3-303541?style=flat-square" alt="AGP 9.5.3" />
-  <img src="https://img.shields.io/badge/Unit%20Tests-42%20Passing-146C2E?style=flat-square" alt="Unit Tests 42 Passing" />
+  <img src="https://img.shields.io/badge/Unit%20Tests-47%20Passing-146C2E?style=flat-square" alt="Unit Tests 47 Passing" />
   <img src="https://img.shields.io/badge/License-GPLv3-7A5900?style=flat-square" alt="License GPL-3.0" />
 </p>
 
@@ -46,10 +46,10 @@ You can lock your screen while recording a charging session, export time-series 
 | **Live Analog Meter** | Custom Compose `Canvas` `240°` galvanometer gauge with Material 3 `30W / 60W / 120W` segmented scales, Dynamic-Color-harmonized Turbo Zone, Peak Hold marker, M3 Expressive spring needle physics, shape-morphing Record CTA, and reduced-motion fallback. |
 | **Electrical Telemetry** | Tabular `Fira Code` readouts for Power (`W`), Voltage (`Vbat` or `Vbus` where kernel SELinux exposes it), Current (`mA` / `A` + interactive scrubbable 60-second sparkline sheet with Y/X axes), Battery Temperature (`°C` / `°F` + thermal range sheet), Session Energy (`Wh`), and Time to Full. |
 | **Lock-Screen Recording, QS Tile & Home Widget** | `ChargingSessionService` (`FOREGROUND_SERVICE_SPECIAL_USE`, `START_NOT_STICKY`) keeps sampling and persists 3-second telemetry points to Room while the screen stays off, with optional foreground **auto-record on plug-in**, accidental `< 15s` short-unplug auto-discard, a **Quick Settings Tile**, and a **Material You Jetpack Glance home-screen widget** (`SizeMode.Exact`, Dynamic Color, FGS-safe toggle). |
-| **Session History, Comparison & Bulk Export** | Lifetime aggregate stats, live-ticking active session timers, charger/cable tagging with filter chips, **Side-by-Side Charger Comparison Mode** (overlay Power/Temperature curves with touch-to-scrub `Δ` deltas and benchmark table), RFC-4180 per-session CSV (with `charger_tag` & `notes`), all-sessions benchmark summary CSV, and full JSON archive backup export. |
-| **Battery Health** | Live hardware condition, chemistry, Android 14+ kernel cycle count, remaining charge counter (`mAh`), estimated full capacity vs. user-configured design capacity, and thermal/voltage guidance. |
-| **Charging Alerts & Safety Limits** | Configurable Slow Charge warnings (15s warm-up + CV-taper suppression above 85% SoC), Fast-Charge wattage milestones, mid-charge power-drop alerts, **Charge Limit Reminders (`80% / 85% / 90%`)**, and **High Battery Temperature Alerts (`>= 42 °C` sustained 10s)** delivered via both in-app banner and notification channel. |
-| **Hardware Calibration & Adaptive UI** | Dual-Cell Series (`2×`) multiplier for 65W–120W phones, manual `µA` / `mA` unit override, current polarity inversion, configurable `250 ms / 500 ms / 1000 ms` polling, Material You Dynamic Color (default ON on Android 12+) + **Cobalt Volt & Solar Amber** fallback, and adaptive two-pane History/Detail & wide Meter layouts (`>= 720dp`). |
+| **Session History, Leaderboard & Backup** | Lifetime aggregate stats, live-ticking active session timers, charger/cable tagging with filter chips, **Charger & Cable Leaderboard**, **Side-by-Side Charger Comparison Mode** (overlay Power/Temperature curves with touch-to-scrub `Δ` deltas and benchmark table), **thermal-throttle shading & charge-rate (`+% / 10m`) breakdown**, RFC-4180 per-session CSV, all-sessions benchmark summary CSV, and full **JSON backup export & import/restore**. |
+| **Battery Health** | Live hardware condition, chemistry (with **Silicon-Carbon (`Si-C`)** profile override & tailored longevity guidance), Android 14+ kernel cycle count, remaining charge counter (`mAh`), estimated full capacity vs. user-configured design capacity, and thermal/voltage guidance. |
+| **Charging Alerts & Safety Limits** | Configurable Slow Charge warnings (15s warm-up + CV-taper suppression above 85% SoC), Fast-Charge wattage milestones, mid-charge power-drop alerts, **Charge Limit Reminders (`80% / 85% / 90%`)**, **configurable High Battery Temperature Alerts (`36 / 38 / 40 / 42 °C`, default `40 °C`, sustained 10s)**, optional **Audible Safety Alerts** (`IMPORTANCE_HIGH`), and opt-in **Automation Broadcasts** (`ACTION_ALERT_TRIGGERED`) for Tasker / MacroDroid smart-plug cutoffs. |
+| **Hardware Calibration & Adaptive UI** | Dual-Cell Series (`2×`) multiplier for 65W–120W phones, manual `µA` / `mA` unit override, persisted auto-polarity detection & manual inversion, configurable `250 ms / 500 ms / 1000 ms` polling, theme-aware Light/Dark splash screen, directional Material 3 tab transitions, Material You Dynamic Color (default ON on Android 12+) + **Cobalt Volt & Solar Amber** fallback, and adaptive two-pane History/Detail & wide Meter layouts (`>= 720dp`). |
 
 ---
 
@@ -67,7 +67,7 @@ You can lock your screen while recording a charging session, export time-series 
 git clone https://github.com/gininaba/ChargeWatt.git
 cd ChargeWatt
 
-# Run all 42 JVM unit tests, Android Lint, and build the debug APK
+# Run all 47 JVM unit tests, Android Lint, and build the debug APK
 ./gradlew testDebugUnitTest lintDebug assembleDebug
 ```
 
