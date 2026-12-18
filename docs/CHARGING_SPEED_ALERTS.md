@@ -1,6 +1,8 @@
-# Charging Speed Alerts
+# Charging & Safety Alerts
 
-Charging speed alerts catch loose USB-C cables, underpowered bricks, failed PD handshakes, and mid-charge thermal throttling without spamming notifications during normal lithium-ion top-off taper.
+Charging and safety alerts catch loose USB-C cables, underpowered bricks, failed PD handshakes, mid-charge thermal throttling, and elevated battery temperatures without spamming notifications during normal lithium-ion top-off taper.
+
+**Independent Safety vs. Speed Alerts (`v1.2.0+`):** **High Battery Temperature Alert** and **Charge Limit Reminder** (along with **Audible Safety Alerts** and **Automation Broadcasts**) are completely decoupled from **Speed Alerts** (`speedAlertsEnabled`), so you can enable thermal or charge-limit protection on its own while keeping speed alerts turned off.
 
 ---
 
@@ -46,13 +48,14 @@ When `ChargingAlertEvaluator.evaluate(...)` returns an alert:
 | ID | Alert |
 |---|---|
 | `4201` | Ongoing Foreground Recording Notification (`charging_session_recording`) |
+| `4202` | Floating Mini-Wattage Pill Overlay Notification (`floating_meter_overlay`) |
 | `4301` | Slow Charging Warning (`charging_speed_alerts`) |
 | `4302` | Target Speed Milestone (`charging_speed_alerts`) |
 | `4303` | Mid-Charge Power Drop Warning (`charging_speed_alerts`) |
-| `4304` | Charge Limit Reminder (`charging_speed_alerts`) |
-| `4305` | High Battery Temperature Warning (`charging_speed_alerts`) |
+| `4304` | Charge Limit Reminder (`charging_speed_alerts` / `charging_safety_alerts`) |
+| `4305` | High Battery Temperature Warning (`charging_speed_alerts` / `charging_safety_alerts`) |
 
 ### Android 13+ Runtime Permission
 
-Enabling **Enable Speed Alerts** in **Settings** or tapping **Record Session** on Android 13+ (API 33+) prompts for `Manifest.permission.POST_NOTIFICATIONS` if not yet granted. If denied, in-app banners and Room session recording continue functioning without crashing.
+Enabling **Speed Alerts**, **High Temperature Alert**, or selecting a **Charge Limit Reminder** in **Settings** (or tapping **Record Session** / **Record Drain Session**) on Android 13+ (API 33+) prompts for `Manifest.permission.POST_NOTIFICATIONS` if not yet granted. If denied, Settings displays an **App Settings** recovery snackbar, while in-app banners and Room session recording continue functioning without crashing.
 

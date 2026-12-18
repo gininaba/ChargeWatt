@@ -68,11 +68,17 @@ Between consecutive readings separated by $\Delta t_{\text{ms}}$ (clamped to `60
 
 $$\Delta E_{\text{Wh}} = \frac{P_{\text{raw}}(t-1) + P_{\text{raw}}(t)}{2} \times \frac{\Delta t_{\text{ms}}}{3{,}600{,}000}$$
 
-### Estimated Full Capacity & Time to Full
+### Estimated Full Capacity, Multi-Session Wear Trend & Time to Full
 
-- **Estimated Full Capacity (`mAh`)**: When `BATTERY_PROPERTY_CHARGE_COUNTER` (`µAh`) is available and `levelPercent >= 5`:
+- **Instant Estimated Full Capacity (`mAh`)**: When `BATTERY_PROPERTY_CHARGE_COUNTER` (`µAh`) is valid (`>= 1,000 µAh`) and `levelPercent >= 5`:
 
   $$C_{\text{est}} = \text{round}\left(\frac{\text{chargeCounter}_{\mu\text{Ah}} / 1000}{\text{levelPercent} / 100}\right)$$
+
+- **Multi-Session Capacity & Wear Trend (`Health` Tab)**: Across completed `CHARGING` sessions with **`>= 20%` SoC gain**, ChargeWatt integrates delivered charge (`accumulatedMah`, backfilled from `telemetry_samples` for legacy sessions), computes per-session full capacity $C_i = \text{round}(\Delta\text{mAh}_i / \Delta\text{SoC}_i \times 100)$, and weights the rolling estimate by each session's charge span ($\Delta\text{SoC}_i$):
+
+  $$C_{\text{weighted}} = \text{round}\left(\frac{\sum C_i \cdot \Delta\text{SoC}_i}{\sum \Delta\text{SoC}_i}\right)$$
+
+- **Deep Sleep vs. CPU Awake (`Drain` Tab)**: Uses monotonic kernel clocks (`SystemClock.elapsedRealtime()` including sleep vs. `SystemClock.uptimeMillis()` excluding sleep) either `Since Boot` or since the persisted `DrainMarker` (auto-captured on charger unplug or manually reset). Automatically falls back to `Since Boot` if the device rebooted after the marker was saved.
 
 - **Time to Full**: Uses Android's `computeChargeTimeRemaining()` when positive. If unavailable, falls back to remaining capacity (`C_est` or user-configured `designCapacityMah`) divided by `|I_mA|` multiplied by `1.15` to approximate constant-voltage (CV) taper above 80%.
 
@@ -114,8 +120,8 @@ timestamp_epoch_ms,elapsed_sec,watts,voltage_v,current_ma,temp_c,battery_pct,cha
 ```
 
 2. **All-Sessions Summary CSV** (`History > Export > Export Summary CSV (All)`, `chargewatt_all_sessions_summary.csv`):
-   One benchmark row per recorded session (`session_id,start_time_iso,end_time_iso,duration_sec,plug_source,charger_tag,start_pct,end_pct,peak_watts,avg_watts,energy_wh,max_temp_c,sample_count,notes`).
+   One benchmark row per recorded session (`session_id,session_type,start_time_iso,end_time_iso,duration_sec,plug_source,charger_tag,start_pct,end_pct,peak_watts,avg_watts,energy_wh,charge_mah,deep_sleep_pct,max_temp_c,sample_count,notes`).
 
 3. **Full JSON Archive & Restore** (`History > Export / Import`, `chargewatt_backup.json`):
-   Pretty-printed `kotlinx.serialization` JSON archive (`schemaVersion: 1`) containing all sessions, metadata, and raw telemetry samples. Archives can be imported back into **History** via Android's document picker (`OpenDocument`) with automatic duplicate-session deduplication and finite-number sanitization.
+   Pretty-printed `kotlinx.serialization` JSON archive (`schemaVersion: 2`, fully backwards-compatible with `schemaVersion: 1` backups) containing all charging & discharge sessions, `accumulatedMah`, `deepSleepRatio`, metadata, and raw telemetry samples. Archives can be imported back into **History** via Android's document picker (`OpenDocument`) with automatic duplicate-session deduplication, legacy `mAh` backfill, and finite-number sanitization.
 

@@ -48,15 +48,18 @@ Unit tests run on the JVM with `kotlinx-coroutines-test` (`StandardTestDispatche
 
 | Test File | Tests | Scope |
 |---|---|---|
-| `PowerCalculatorTest.kt` | 13 | `µA`/`mA` auto-detection & sticky trickle latching, raw-sign polarity & weak-port net-drain math, single vs. dual-cell `2×` wattage, trapezoidal `Wh` integration, thermal/phase classification, auto-scale stepping, capacity & time-to-full estimation, `°C`/`°F` conversion |
-| `ChargingAlertEvaluatorTest.kt` | 7 | 15s plug-in warm-up, 10s slow-charge sustain, 85% CV-taper suppression, 3s target-speed milestone, 50% mid-charge power-drop rule, unplug session reset, Charge Limit reminder (`80%`/`85%`), and 10s sustained High Battery Temperature warning (`>= 42 °C`) |
-| `DefaultMeterRepositoryTest.kt` | 6 | Non-reading trigger deduplication (prefs & peak reset), sticky `µA` latch across stream, weak-port net-drain `Wh` exclusion, 3s sample persistence preserving charger tags & `AutoStoppedOnUnplug`, `< 15s` short-unplug auto-discard vs manual stop preservation, and `stopRecordingIfSession` pre-delete safety |
-| `LocalSessionRepositoryTest.kt` | 3 | UTF-8 CSV header & elapsed time formatting with `charger_tag` & `notes`, RFC-4180 escaping, all-sessions benchmark summary CSV, and full `kotlinx.serialization` JSON backup archive |
+| `PowerCalculatorTest.kt` | 18 | `µA`/`mA` auto-detection & sticky trickle latching, raw-sign polarity & weak-port net-drain math, single vs. dual-cell `2×` wattage, trapezoidal `Wh`/`mAh` integration, thermal/phase classification, auto-scale stepping, capacity & time-to-full estimation, session analytics, charger leaderboard (charging-only), Deep-Sleep & DrainMarker reboot fallback, and span-weighted multi-session capacity wear (`>= 20%`) |
+| `ChargingAlertEvaluatorTest.kt` | 10 | 15s plug-in warm-up, 10s slow-charge sustain, 85% CV-taper suppression, 3s target-speed milestone, 50% mid-charge power-drop rule, unplug session reset, Charge Limit reminder (`80%`/`85%`), configurable High-Temp alert (`38`/`40 °C`), and decoupled Safety vs. Speed alert evaluation |
+| `DefaultMeterRepositoryTest.kt` | 12 | Non-reading trigger deduplication, sticky `µA` latch, weak-port net-drain `Wh` exclusion, 3s sample persistence & `AutoStoppedOnUnplug`, `< 15s` short-unplug auto-discard, `stopRecordingIfSession`, cold-start AC inverted-polarity fallback, decoupled High-Temp banner persistence, Discharge session recording + `AutoStoppedOnPlugIn` + `deepSleepRatio`, and unplug `DrainMarker` auto-capture |
+| `LocalSessionRepositoryTest.kt` | 5 | UTF-8 CSV header & elapsed time formatting with `charger_tag` & `notes`, RFC-4180 escaping, all-sessions benchmark summary CSV, JSON backup `schemaVersion: 2` round-trip (discharge type, `accumulatedMah`, `deepSleepRatio`), and forward/backward-compatible v1 JSON import |
+| `DrainViewModelTest.kt` | 2 | Deep-Sleep % calculation, `6h`/`24h` top-app window switching, `Stop` background cache trim + `OpenAppInfo` effect, and overlapping multi-activity `UsageEvents` interval merging |
 | `MeterViewModelTest.kt` | 6 | Manual scale override & Settings scale re-sync, `Reset Peak` repository call & snackbar effect, `Record Session` start/stop Foreground Service effects, `AutoStoppedOnUnplug` snackbar, foreground auto-start on plug-in, and `DiscardedShortSession` snackbar |
 | `HistoryViewModelTest.kt` | 3 | Session loading, active-session stop-before-delete confirmation, charger tag filter chips & toggle-off, and Side-by-Side Compare mode 2-session selection |
 | `SessionDetailViewModelTest.kt` | 3 | Opening/saving charger tag & notes metadata, active-session stop-before-delete confirmation navigation, CSV export effect handling |
 | `SessionComparisonViewModelTest.kt` | 1 | Side-by-side dual-session loading from `SavedStateHandle` and Power/Temperature metric toggle |
 | `ChargeWattDatabaseTest.kt` *(androidTest)* | 3 | Room `MIGRATION_1_2` on v1 SQLite database, `updateSessionTelemetry` preserving `chargerTag`/`notes`, cascade sample deletion & `observeRecentChargerTags` |
+
+Total: **60 JVM unit tests** + **3 instrumented Room tests**.
 
 ---
 
