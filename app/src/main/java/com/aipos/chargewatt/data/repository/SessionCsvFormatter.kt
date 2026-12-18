@@ -35,12 +35,15 @@ internal data class ArchivedSessionDto(
     val isActive: Boolean,
     val chargerTag: String? = null,
     val notes: String? = null,
+    val sessionType: String = "CHARGING",
+    val accumulatedMah: Double = 0.0,
+    val deepSleepRatio: Double? = null,
     val samples: List<ArchivedSampleDto>,
 )
 
 @Serializable
 internal data class ChargeWattArchiveDto(
-    val schemaVersion: Int = 1,
+    val schemaVersion: Int = 2,
     val exportedAtIso: String,
     val sessionCount: Int,
     val sessions: List<ArchivedSessionDto>,
@@ -50,7 +53,7 @@ internal object SessionCsvFormatter {
 
     const val HEADER = "timestamp_epoch_ms,elapsed_sec,watts,voltage_v,current_ma,temp_c,battery_pct,charger_tag,notes"
     const val SUMMARY_HEADER =
-        "session_id,start_time_iso,end_time_iso,duration_sec,plug_source,charger_tag,start_pct,end_pct,peak_watts,avg_watts,energy_wh,max_temp_c,sample_count,notes"
+        "session_id,session_type,start_time_iso,end_time_iso,duration_sec,plug_source,charger_tag,start_pct,end_pct,peak_watts,avg_watts,energy_wh,charge_mah,deep_sleep_pct,max_temp_c,sample_count,notes"
 
     private val archiveJson = Json {
         prettyPrint = true
@@ -104,11 +107,15 @@ internal object SessionCsvFormatter {
             val durationSec = session.endTimeEpochMs
                 ?.let { ((it - session.startTimeEpochMs).coerceAtLeast(0L)) / 1000L }
                 ?: 0L
+            val deepSleepPctStr = session.deepSleepRatio?.let {
+                String.format(Locale.US, "%.1f", (it * 100.0).coerceIn(0.0, 100.0))
+            }.orEmpty()
             sb.appendLine(
                 String.format(
                     Locale.US,
-                    "%d,%s,%s,%d,%s,%s,%d,%d,%.2f,%.2f,%.3f,%.1f,%d,%s",
+                    "%d,%s,%s,%s,%d,%s,%s,%d,%d,%.2f,%.2f,%.3f,%.1f,%s,%.1f,%d,%s",
                     session.id,
+                    escapeCsvField(session.sessionType),
                     startIso,
                     endIso,
                     durationSec,
@@ -119,6 +126,8 @@ internal object SessionCsvFormatter {
                     session.peakWatts,
                     session.avgWatts,
                     session.accumulatedWh,
+                    session.accumulatedMah,
+                    deepSleepPctStr,
                     session.maxTempCelsius,
                     session.sampleCount,
                     escapeCsvField(session.notes.orEmpty()),
@@ -161,6 +170,9 @@ internal object SessionCsvFormatter {
                 isActive = session.isActive,
                 chargerTag = session.chargerTag,
                 notes = session.notes,
+                sessionType = session.sessionType,
+                accumulatedMah = session.accumulatedMah,
+                deepSleepRatio = session.deepSleepRatio,
                 samples = sessionSamples,
             )
         }

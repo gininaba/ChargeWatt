@@ -53,11 +53,13 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.aipos.chargewatt.ui.components.StatusBarProtection
 import com.aipos.chargewatt.ui.components.WhatsNewSheet
+import com.aipos.chargewatt.ui.drain.DrainRoute
 import com.aipos.chargewatt.ui.health.HealthRoute
 import com.aipos.chargewatt.ui.history.HistoryRoute
 import com.aipos.chargewatt.ui.history.SessionComparisonRoute
 import com.aipos.chargewatt.ui.history.SessionDetailRoute
 import com.aipos.chargewatt.ui.meter.MeterRoute
+import com.aipos.chargewatt.ui.navigation.DrainRoute as DrainDest
 import com.aipos.chargewatt.ui.navigation.HealthRoute as HealthDest
 import com.aipos.chargewatt.ui.navigation.HistoryRoute as HistoryDest
 import com.aipos.chargewatt.ui.navigation.MeterRoute as MeterDest
@@ -159,6 +161,7 @@ fun ChargeWattApp(
                 TopLevelDestination.entries.forEach { dest ->
                     val isSelected = when (dest) {
                         TopLevelDestination.METER -> currentDestination?.hasRoute<MeterDest>() == true
+                        TopLevelDestination.DRAIN -> currentDestination?.hasRoute<DrainDest>() == true
                         TopLevelDestination.HISTORY ->
                             currentDestination?.hasRoute<HistoryDest>() == true ||
                                 currentDestination?.hasRoute<SessionDetailDest>() == true ||
@@ -168,6 +171,7 @@ fun ChargeWattApp(
                     }
                     val isExactTabRoot = when (dest) {
                         TopLevelDestination.METER -> currentDestination?.hasRoute<MeterDest>() == true
+                        TopLevelDestination.DRAIN -> currentDestination?.hasRoute<DrainDest>() == true
                         TopLevelDestination.HISTORY -> currentDestination?.hasRoute<HistoryDest>() == true
                         TopLevelDestination.HEALTH -> currentDestination?.hasRoute<HealthDest>() == true
                         TopLevelDestination.SETTINGS -> currentDestination?.hasRoute<SettingsDest>() == true
@@ -308,6 +312,12 @@ fun ChargeWattApp(
                                 isWideScreen = isWideScreen,
                             )
                         }
+                        composable<DrainDest> {
+                            DrainRoute(
+                                snackbarHostState = snackbarHostState,
+                                isWideScreen = isWideScreen,
+                            )
+                        }
                         composable<HistoryDest> { entry ->
                             val restoredSessionId by entry.savedStateHandle
                                 .getStateFlow<Long?>(KEY_RESTORE_SESSION_ID, null)
@@ -373,11 +383,12 @@ fun ChargeWattApp(
 
 private fun topLevelTabIndex(destination: NavDestination): Int = when {
     destination.hasRoute<MeterDest>() -> 0
+    destination.hasRoute<DrainDest>() -> 1
     destination.hasRoute<HistoryDest>() ||
         destination.hasRoute<SessionDetailDest>() ||
-        destination.hasRoute<SessionComparisonDest>() -> 1
-    destination.hasRoute<HealthDest>() -> 2
-    destination.hasRoute<SettingsDest>() -> 3
+        destination.hasRoute<SessionComparisonDest>() -> 2
+    destination.hasRoute<HealthDest>() -> 3
+    destination.hasRoute<SettingsDest>() -> 4
     else -> 0
 }
 

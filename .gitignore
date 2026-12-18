@@ -23,3 +23,5 @@ keystore.properties
 *.hprof
 *.log
 logo and samples/
+AGENTS.md
+.agents/

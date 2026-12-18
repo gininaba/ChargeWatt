@@ -7,10 +7,14 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.room.Room
+import com.aipos.chargewatt.data.drain.AndroidAppUsageSource
+import com.aipos.chargewatt.data.drain.AppUsageSource
 import com.aipos.chargewatt.data.local.ChargeWattDatabase
 import com.aipos.chargewatt.data.local.ChargingSessionDao
 import com.aipos.chargewatt.data.meter.AndroidBatteryTelemetrySource
+import com.aipos.chargewatt.data.meter.AndroidClockProvider
 import com.aipos.chargewatt.data.meter.BatteryTelemetrySource
+import com.aipos.chargewatt.data.meter.ClockProvider
 import com.aipos.chargewatt.data.preferences.PreferencesRepository
 import com.aipos.chargewatt.data.preferences.UserPreferencesRepository
 import com.aipos.chargewatt.data.repository.DefaultMeterRepository
@@ -57,6 +61,10 @@ object AppProvidesModule {
 
     @Provides
     @Singleton
+    fun provideClockProvider(): ClockProvider = AndroidClockProvider
+
+    @Provides
+    @Singleton
     fun provideDatabase(
         @ApplicationContext context: Context,
     ): ChargeWattDatabase = Room.databaseBuilder(
@@ -64,7 +72,10 @@ object AppProvidesModule {
         ChargeWattDatabase::class.java,
         "chargewatt.db",
     )
-        .addMigrations(ChargeWattDatabase.MIGRATION_1_2)
+        .addMigrations(
+            ChargeWattDatabase.MIGRATION_1_2,
+            ChargeWattDatabase.MIGRATION_2_3,
+        )
         .build()
 
     @Provides
@@ -105,5 +116,11 @@ abstract class AppBindsModule {
     abstract fun bindSpeedAlertNotifier(
         impl: AndroidSpeedAlertNotifier,
     ): SpeedAlertNotifier
+
+    @Binds
+    @Singleton
+    abstract fun bindAppUsageSource(
+        impl: AndroidAppUsageSource,
+    ): AppUsageSource
 }
 

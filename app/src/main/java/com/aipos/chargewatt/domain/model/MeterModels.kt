@@ -50,6 +50,11 @@ enum class PlugSource {
     UNPLUGGED,
 }
 
+enum class SessionType {
+    CHARGING,
+    DISCHARGE,
+}
+
 enum class ThemeMode {
     SYSTEM,
     LIGHT,
@@ -114,6 +119,7 @@ data class LiveTelemetrySnapshot(
     val cellMultiplier: Int = 1,
     val isRecording: Boolean = false,
     val activeSessionId: Long? = null,
+    val activeSessionType: SessionType? = null,
     val recentCurrentHistoryMa: List<Double> = emptyList(),
     val minSessionCurrentMa: Double = 0.0,
     val maxSessionCurrentMa: Double = 0.0,
@@ -180,16 +186,24 @@ data class UserPreferences(
     val targetSpeedThresholdWatts: Int? = 30,
     val speedDropAlertEnabled: Boolean = true,
     val chargeLimitTargetPct: Int? = null,
-    val highTempAlertEnabled: Boolean = true,
+    val highTempAlertEnabled: Boolean = false,
     val highTempThresholdCelsius: Int = 40,
     val highPrioritySafetyAlerts: Boolean = false,
     val automationBroadcastEnabled: Boolean = false,
     val batteryChemistry: BatteryChemistry = BatteryChemistry.AUTO,
     val detectedInvertedPolarity: Boolean? = null,
     val lastSeenWhatsNewId: Int = 0,
+    val skipSplashAnimation: Boolean = false,
+    val drainMarker: DrainMarker? = null,
 ) {
     val cellMultiplier: Int
         get() = if (dualCellMode) 2 else 1
+
+    val hasSafetyAlertEnabled: Boolean
+        get() = highTempAlertEnabled || chargeLimitTargetPct != null
+
+    val hasAnyAlertEnabled: Boolean
+        get() = speedAlertsEnabled || hasSafetyAlertEnabled
 }
 
 @Immutable
@@ -207,6 +221,9 @@ data class ChargingSessionSummary(
     val isActive: Boolean,
     val chargerTag: String? = null,
     val notes: String? = null,
+    val sessionType: SessionType = SessionType.CHARGING,
+    val accumulatedMah: Double = 0.0,
+    val deepSleepRatio: Double? = null,
 ) {
     val durationSeconds: Long
         get() = durationSecondsAt(endTimeEpochMs ?: startTimeEpochMs)
@@ -258,7 +275,58 @@ data class BackupImportResult(
 @Immutable
 data class SessionAnalytics(
     val chargeRatePctPer10Min: Double?,
+    val drainRatePctPerHour: Double? = null,
     val warmThrottleSeconds: Long,
     val warmThresholdCelsius: Double,
+)
+
+@Immutable
+data class DrainMarker(
+    val timestampEpochMs: Long,
+    val elapsedRealtimeMs: Long,
+    val uptimeMs: Long,
+    val batteryLevelPct: Int,
+    val chargeCounterUah: Long?,
+)
+
+@Immutable
+data class DeepSleepSnapshot(
+    val totalElapsedMs: Long = 0L,
+    val deepSleepMs: Long = 0L,
+    val awakeMs: Long = 0L,
+    val deepSleepPercent: Double = 0.0,
+    val awakePercent: Double = 0.0,
+    val batteryDeltaPct: Int? = null,
+    val drainRatePctPerHour: Double? = null,
+    val drainRateMahPerHour: Double? = null,
+    val isSinceBootFallback: Boolean = false,
+)
+
+@Immutable
+data class CapacityEstimatePoint(
+    val sessionId: Long,
+    val timestampEpochMs: Long,
+    val socGainPct: Int,
+    val deliveredMah: Double,
+    val estimatedFullMah: Int,
+)
+
+@Immutable
+data class CapacityWearSummary(
+    val weightedCapacityMah: Int? = null,
+    val healthPercentOfDesign: Double? = null,
+    val qualifyingSessionCount: Int = 0,
+    val points: List<CapacityEstimatePoint> = emptyList(),
+)
+
+@Immutable
+data class AppDrainEntry(
+    val packageName: String,
+    val appLabel: String,
+    val foregroundTimeMs: Long,
+    val shareOfActivePct: Double,
+    val lastTimeUsedEpochMs: Long,
+    val isUnrestrictedBackground: Boolean = false,
+    val isForceStopped: Boolean = false,
 )
 

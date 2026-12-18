@@ -1,28 +1,24 @@
-# 電荷Watt (ChargeWatt) v1.1.0
+# 電荷Watt (ChargeWatt) v1.2.0
 
-Feature and reliability update for **電荷Watt (ChargeWatt)** — fixing background auto-stop and plugged-in status quirks, adding configurable thermal & safety alerts (inspired by Issue #1), Silicon-Carbon (`Si-C`) battery profiles, JSON backup restore, a charger leaderboard, and refreshed splash & navigation motion.
-
----
-
-## Bug Fixes
-
-- **Reliable Background Auto-Stop on Unplug**: `AndroidBatteryTelemetrySource` now listens to `ACTION_POWER_CONNECTED` / `ACTION_POWER_DISCONNECTED` and always queries live sticky battery telemetry on every polling tick, while `DefaultMeterRepository` tracks plug-source transitions (`PlugSource`) directly. Auto-stop now finalizes recordings reliably while the screen is off, after reaching 100% Full, during OEM 80% charge holds, or on two-step PMIC detach.
-- **Accurate `Plugged • Idle` Status**: Added `ChargingPhase.PLUGGED_IDLE` (across Meter, Quick Settings Tile, and Glance Widget) plus persisted auto-polarity detection with a cold-start AC charging fallback so plugged-in bypass charging, PD handshakes, and charge holds no longer display as **Discharging** / **On Battery**.
-- **Foreground Service Widget Sync**: Fixed a coroutine self-cancellation race in `ChargingSessionService` so the home-screen widget updates reliably on auto-stop.
-- **UI & Chart Polish**: Fixed stale scrub-state closures in the 60-second Current sparkline, aligned horizontal touch coordinates on `SessionComparisonChart`, rounded Fahrenheit alert thresholds accurately, and prevented accidental swipe-to-dismiss while scrolling modal sheets.
+Major diagnostic and usability update for **電荷Watt (ChargeWatt)** — adding a dedicated **Drain & Apps** tab (CPU Deep Sleep monitor + offline App Activity Inspector), a **Floating Mini-Wattage Pill Overlay** with gaming touch-passthrough lock, **Discharge Session Recording**, **Multi-Session Battery Capacity & Wear Trend** on Health, and community-requested fixes for **Issues #1 and #2**.
 
 ---
 
 ## New Features
 
-- **Configurable High-Temperature Alert (`36 / 38 / 40 / 42 °C`)**: Lowered the default thermal warning to **`40 °C`** with selectable `36 °C / 38 °C / 40 °C / 42 °C` presets (formatted in `°C` or `°F`) in **Settings → Charging Speed Alerts**.
-- **Audible Safety Alerts (`IMPORTANCE_HIGH`)**: Optional high-priority notification channel with sound and vibration for **Charge Limit** and **High Temperature** warnings.
-- **Automation Broadcasts (Tasker / MacroDroid / Smart Plugs)**: Optional `com.aipos.chargewatt.ACTION_ALERT_TRIGGERED` broadcast with `alert_type`, `temp_c`, `soc_pct`, `watts`, and `timestamp_ms` extras—enabling rootless smart-plug cutoffs at your charge or temperature limit with zero internet permission.
-- **Silicon-Carbon (`Si-C`) Battery Chemistry Profile**: Select `Auto`, `Si-C`, `Li-ion`, `Li-Po`, or `LiFePO4` in **Settings → Calibration & Hardware** for accurate **Health** labeling and tailored `Si-C` anode longevity guidance (with an explanatory kernel note when `Auto` reports `Li-ion`).
-- **JSON Backup Import & Restore**: Restore previously exported `chargewatt_backup.json` archives from **History** (including from the empty state) via Android’s document picker with automatic duplicate-session deduplication.
-- **Charger & Cable Leaderboard**: Rank tagged chargers and cables in **History** by average wattage, peak wattage, session count, and average peak temperature; tap any entry to filter sessions.
-- **Thermal-Throttle Shading & Session Analytics**: **Session Detail** now shades intervals on the Power & Thermal curve where temperature reached your thermal threshold, and adds **Time ≥ threshold** and **Charge Rate (`+% / 10m`)** rows.
-- **Theme-Aware Splash Screen, Directional Tab Motion & What's New Sheet**: Crisp black/white splash logos adapting automatically to Light and Dark themes, faster 240 ms Material 3 Shared-Axis X tab transitions, and a one-time **What's New** bottom sheet (re-openable from **Settings → About**).
+- **New 5th `Drain` Tab — Deep-Sleep & Discharge Monitor**: Track exact **CPU Deep Sleep `%` vs. Awake (wakelock) duration** (`Since Marker` auto-captured on unplug + 1-tap **Reset Marker** for overnight tests, or `Since Boot`), live `-W` / `-mA` discharge load, and average `%/h` & `mAh/h` drain rates with zero background overhead.
+- **Offline App Activity & Drain Inspector**: Opt-in **Usage Access** (`6h` / `24h` interval-merged foreground screen time, `Unrestricted` background badges) with a manual **Stop** button that trims cached background processes and opens system App Info for true **Force Stop** / **Battery → Restricted**, automatically switching to a **`Stopped`** badge once force-stopped.
+- **Floating Mini-Wattage Pill Overlay**: Launch a compact draggable pill (`W • °C • %`) from the **Meter** top bar over games or other apps—with magnetic screen-edge snap, tap-to-expand Mini-HUD (`mA`, `V`, charging phase, **Open App**), portrait/landscape rotation clamping, and **Lock Touch** gaming passthrough mode (unlockable from the notification shade or Meter overlay icon).
+- **Full Discharge Session Recording (`Room v3`)**: Record unplugged discharge curves with **Energy Used (`Wh`)**, **Drain Rate (`-% / hr`)**, **Deep Sleep `%`**, and clean auto-stop on charger plug-in; filter **History** with a unified **`All | Charging | Discharge`** segmented bar and toggleable charger tag chips, with backwards-compatible **JSON Backup v2**.
+- **Multi-Session Battery Capacity & Wear Trend (`Health` Tab)**: Automatically weights completed charging sessions with **`>= 20%` SoC gain** by charge span to compute rolling effective capacity (`mAh` & `%` of Design Capacity) plotted on a scrubbable Canvas trend chart.
+- **Skip Startup Splash Animation & Faster Cold Launch (Issue #2)**: Added **Skip startup splash animation** under **Settings → Appearance & Units** backed by synchronous `StartupPrefs` (eliminating app-side pre-draw hold and exit animation with zero theme flash), paired with lazy Room DB initialization off cold start.
+
+---
+
+## Bug Fixes & Polish
+
+- **Independent Safety & Thermal Alerts (Issue #1 Follow-up)**: Decoupled **High Temperature Alert**, **Charge Limit Reminder**, **Audible Safety Alerts**, and **Automation Broadcasts** from **Speed Alerts** (with seamless migration for upgrading v1.1.0 users), so thermal protection works even when Speed Alerts are turned off.
+- **Compact-Screen UI & Telemetry Fixes**: Fixed squashed vertical temperature text in `ThermalDetailSheet` on 360dp-wide screens, prevented orphan `mA` wrapping on the Drain card, eliminated duplicate `All` filter rows in History, hid bogus `0 mAh` kernel charge-counter values, and hardened coroutine `CancellationException` propagation and Health DB queries during active recording.
 
 ---
 
@@ -32,13 +28,13 @@ Feature and reliability update for **電荷Watt (ChargeWatt)** — fixing backgr
 2. *(Optional)* Verify the APK signing certificate before installing:
    - **Signing Scheme**: APK Signature Scheme v3 (2048-bit RSA)
    - **Certificate SHA-256**: `bffd34c54d795e46c9f138b7fce3485e1ed23dc21dd83cf60c2556da1f8189fa`
-   - **F-Droid Clean**: Built with `dependenciesInfo { includeInApk = false }` (zero Google `DependencyInfoBlock`, zero proprietary libraries, zero `INTERNET` permission).
+   - **F-Droid Clean**: Built with `dependenciesInfo { includeInApk = false }` (zero Google `DependencyInfoBlock`, zero proprietary libraries, zero `INTERNET` permission, no `QUERY_ALL_PACKAGES`).
 
 ---
 
 ## Support Development
 
-ChargeWatt is free and open-source under **GNU GPL-3.0**. If it helps you test chargers and cables, optional donations help support ongoing updates:
+ChargeWatt is free and open-source under **GNU GPL-3.0**. If it helps you test chargers, cables, and battery health, optional donations help support ongoing updates:
 
 - [GitHub Sponsors](https://github.com/sponsors/gininaba/)
 - [Buy Me a Coffee](https://buymeacoffee.com/gininaba2)

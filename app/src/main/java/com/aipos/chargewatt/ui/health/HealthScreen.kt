@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -46,6 +47,7 @@ import com.aipos.chargewatt.domain.meter.PowerCalculator
 import com.aipos.chargewatt.domain.model.BatteryChemistry
 import com.aipos.chargewatt.domain.model.TemperatureUnit
 import com.aipos.chargewatt.domain.model.ThermalZone
+import com.aipos.chargewatt.ui.health.components.CapacityWearTrendChart
 import com.aipos.chargewatt.ui.meter.thermalZoneLabel
 import com.aipos.chargewatt.ui.theme.ChargeWattThemeExtras
 import java.util.Locale
@@ -128,10 +130,13 @@ fun HealthScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(20.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -298,6 +303,96 @@ fun HealthScreen(
                             label = stringResource(R.string.health_temp_label),
                             value = formattedTemp,
                         )
+                    }
+                }
+            }
+
+            // Multi-Session Capacity & Wear Trend
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.health_section_capacity_trend),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colorScheme.onSurface,
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    val wear = state.capacityWear
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        if (wear.weightedCapacityMah != null && wear.points.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Bottom,
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = stringResource(R.string.health_capacity_weighted_label),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.health_mah_format, wear.weightedCapacityMah),
+                                        style = mono.telemetryLarge,
+                                        color = colorScheme.primary,
+                                    )
+                                }
+                                Column(
+                                    horizontalAlignment = Alignment.End,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    if (wear.healthPercentOfDesign != null) {
+                                        Text(
+                                            text = String.format(
+                                                Locale.US,
+                                                "%.1f%%",
+                                                wear.healthPercentOfDesign,
+                                            ),
+                                            style = mono.telemetryLarge,
+                                            color = if (wear.healthPercentOfDesign >= 80.0) {
+                                                extendedColors.success
+                                            } else {
+                                                extendedColors.warning
+                                            },
+                                        )
+                                    }
+                                    Text(
+                                        text = pluralStringResource(
+                                            R.plurals.health_capacity_sessions_basis,
+                                            wear.qualifyingSessionCount,
+                                            wear.qualifyingSessionCount,
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+
+                            CapacityWearTrendChart(
+                                points = wear.points,
+                                designCapacityMah = state.designCapacityMah,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        } else {
+                            Text(
+                                text = stringResource(R.string.health_capacity_empty_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = colorScheme.onSurface,
+                            )
+                            Text(
+                                text = stringResource(R.string.health_capacity_empty_body),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }

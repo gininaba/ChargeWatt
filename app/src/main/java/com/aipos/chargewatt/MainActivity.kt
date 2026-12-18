@@ -25,6 +25,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.aipos.chargewatt.data.preferences.PreferencesRepository
+import com.aipos.chargewatt.data.preferences.StartupPrefs
 import com.aipos.chargewatt.domain.model.ThemeMode
 import com.aipos.chargewatt.service.ChargingSessionService
 import com.aipos.chargewatt.ui.ChargeWattApp
@@ -43,6 +44,7 @@ import javax.inject.Inject
 data class AppThemeState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val useDynamicColor: Boolean = true,
+    val skipSplashAnimation: Boolean = false,
     val isReady: Boolean = false,
     val shouldShowWhatsNew: Boolean = false,
 )
@@ -50,12 +52,14 @@ data class AppThemeState(
 @HiltViewModel
 class MainViewModel @Inject constructor(
     private val preferencesRepository: PreferencesRepository,
+    startupPrefs: StartupPrefs,
 ) : ViewModel() {
     val themeState: StateFlow<AppThemeState> = preferencesRepository.preferences
         .map { prefs ->
             AppThemeState(
                 themeMode = prefs.themeMode,
                 useDynamicColor = prefs.useDynamicColor,
+                skipSplashAnimation = prefs.skipSplashAnimation,
                 isReady = true,
                 shouldShowWhatsNew = prefs.lastSeenWhatsNewId < WhatsNewCatalog.CURRENT_RELEASE_ID,
             )
@@ -63,7 +67,11 @@ class MainViewModel @Inject constructor(
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.Eagerly,
-            initialValue = AppThemeState(),
+            initialValue = AppThemeState(
+                themeMode = startupPrefs.themeMode,
+                useDynamicColor = startupPrefs.useDynamicColor,
+                skipSplashAnimation = startupPrefs.skipSplashAnimation,
+            ),
         )
 
     fun dismissWhatsNew() {
@@ -75,6 +83,9 @@ class MainViewModel @Inject constructor(
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    @Inject
+    lateinit var startupPrefs: StartupPrefs
+
     private val mainViewModel: MainViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -126,24 +137,30 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun configureSplashScreen() {
-        val contentView: View = findViewById(android.R.id.content)
-        val deadlineMs = SystemClock.elapsedRealtime() + SPLASH_MAX_WAIT_MS
-        contentView.viewTreeObserver.addOnPreDrawListener(
-            object : ViewTreeObserver.OnPreDrawListener {
-                override fun onPreDraw(): Boolean {
-                    val ready = mainViewModel.themeState.value.isReady ||
-                        SystemClock.elapsedRealtime() >= deadlineMs
-                    if (ready) {
-                        contentView.viewTreeObserver.removeOnPreDrawListener(this)
+        val skipSplash = startupPrefs.skipSplashAnimation
+        if (!skipSplash) {
+            val contentView: View = findViewById(android.R.id.content)
+            val deadlineMs = SystemClock.elapsedRealtime() + SPLASH_MAX_WAIT_MS
+            contentView.viewTreeObserver.addOnPreDrawListener(
+                object : ViewTreeObserver.OnPreDrawListener {
+                    override fun onPreDraw(): Boolean {
+                        val ready = mainViewModel.themeState.value.isReady ||
+                            SystemClock.elapsedRealtime() >= deadlineMs
+                        if (ready) {
+                            contentView.viewTreeObserver.removeOnPreDrawListener(this)
+                        }
+                        return ready
                     }
-                    return ready
                 }
-            }
-        )
+            )
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             splashScreen.setOnExitAnimationListener { splashScreenView ->
-                if (!ValueAnimator.areAnimatorsEnabled()) {
+                if (skipSplash ||
+                    mainViewModel.themeState.value.skipSplashAnimation ||
+                    !ValueAnimator.areAnimatorsEnabled()
+                ) {
                     splashScreenView.remove()
                     return@setOnExitAnimationListener
                 }

@@ -6,14 +6,17 @@ import com.aipos.chargewatt.data.local.ChargingSessionEntity
 import com.aipos.chargewatt.data.local.LifetimeAggregateRow
 import com.aipos.chargewatt.data.local.TelemetrySampleEntity
 import com.aipos.chargewatt.data.meter.BatteryTelemetrySource
+import com.aipos.chargewatt.data.meter.ClockProvider
 import com.aipos.chargewatt.data.preferences.PreferencesRepository
 import com.aipos.chargewatt.domain.model.BatteryChemistry
 import com.aipos.chargewatt.domain.model.ChargingPhase
 import com.aipos.chargewatt.domain.model.ChargingSpeedAlert
 import com.aipos.chargewatt.domain.model.CurrentUnitMode
+import com.aipos.chargewatt.domain.model.DrainMarker
 import com.aipos.chargewatt.domain.model.GaugeScale
 import com.aipos.chargewatt.domain.model.PlugSource
 import com.aipos.chargewatt.domain.model.RawBatteryReading
+import com.aipos.chargewatt.domain.model.SessionType
 import com.aipos.chargewatt.domain.model.TemperatureUnit
 import com.aipos.chargewatt.domain.model.ThemeMode
 import com.aipos.chargewatt.domain.model.UserPreferences
@@ -74,7 +77,7 @@ class DefaultMeterRepositoryTest {
         val prefs = InMemoryPreferencesRepository()
         val dao = InMemoryChargingSessionDao()
         val notifier = RecordingSpeedAlertNotifier()
-        val repo = DefaultMeterRepository(source, prefs, dao, notifier, appScope)
+        val repo = DefaultMeterRepository(source, prefs, dagger.Lazy { dao }, notifier, appScope)
 
         val collectJob = launch(dispatcher) { repo.liveTelemetry.collect {} }
         advanceUntilIdle()
@@ -111,7 +114,7 @@ class DefaultMeterRepositoryTest {
         val prefs = InMemoryPreferencesRepository()
         val dao = InMemoryChargingSessionDao()
         val notifier = RecordingSpeedAlertNotifier()
-        val repo = DefaultMeterRepository(source, prefs, dao, notifier, appScope)
+        val repo = DefaultMeterRepository(source, prefs, dagger.Lazy { dao }, notifier, appScope)
 
         val collectJob = launch(dispatcher) { repo.liveTelemetry.collect {} }
         advanceUntilIdle()
@@ -139,7 +142,7 @@ class DefaultMeterRepositoryTest {
         val prefs = InMemoryPreferencesRepository()
         val dao = InMemoryChargingSessionDao()
         val notifier = RecordingSpeedAlertNotifier()
-        val repo = DefaultMeterRepository(source, prefs, dao, notifier, appScope)
+        val repo = DefaultMeterRepository(source, prefs, dagger.Lazy { dao }, notifier, appScope)
 
         val collectJob = launch(dispatcher) { repo.liveTelemetry.collect {} }
         advanceUntilIdle()
@@ -166,7 +169,7 @@ class DefaultMeterRepositoryTest {
         val prefs = InMemoryPreferencesRepository()
         val dao = InMemoryChargingSessionDao()
         val notifier = RecordingSpeedAlertNotifier()
-        val repo = DefaultMeterRepository(source, prefs, dao, notifier, appScope)
+        val repo = DefaultMeterRepository(source, prefs, dagger.Lazy { dao }, notifier, appScope)
 
         val collectJob = launch(dispatcher) { repo.liveTelemetry.collect {} }
         advanceUntilIdle()
@@ -219,7 +222,7 @@ class DefaultMeterRepositoryTest {
         val prefs = InMemoryPreferencesRepository()
         val dao = InMemoryChargingSessionDao()
         val notifier = RecordingSpeedAlertNotifier()
-        val repo = DefaultMeterRepository(source, prefs, dao, notifier, appScope)
+        val repo = DefaultMeterRepository(source, prefs, dagger.Lazy { dao }, notifier, appScope)
 
         val collectJob = launch(dispatcher) { repo.liveTelemetry.collect {} }
         advanceUntilIdle()
@@ -265,7 +268,7 @@ class DefaultMeterRepositoryTest {
         val prefs = InMemoryPreferencesRepository()
         val dao = InMemoryChargingSessionDao()
         val notifier = RecordingSpeedAlertNotifier()
-        val repo = DefaultMeterRepository(source, prefs, dao, notifier, appScope)
+        val repo = DefaultMeterRepository(source, prefs, dagger.Lazy { dao }, notifier, appScope)
 
         val collectJob = launch(dispatcher) { repo.liveTelemetry.collect {} }
         advanceUntilIdle()
@@ -301,7 +304,7 @@ class DefaultMeterRepositoryTest {
         val prefs = InMemoryPreferencesRepository()
         val dao = InMemoryChargingSessionDao()
         val notifier = RecordingSpeedAlertNotifier()
-        val repo = DefaultMeterRepository(source, prefs, dao, notifier, appScope)
+        val repo = DefaultMeterRepository(source, prefs, dagger.Lazy { dao }, notifier, appScope)
 
         val collectJob = launch(dispatcher) { repo.liveTelemetry.collect {} }
         advanceUntilIdle()
@@ -355,7 +358,7 @@ class DefaultMeterRepositoryTest {
         val prefs = InMemoryPreferencesRepository()
         val dao = InMemoryChargingSessionDao()
         val notifier = RecordingSpeedAlertNotifier()
-        val repo = DefaultMeterRepository(source, prefs, dao, notifier, appScope)
+        val repo = DefaultMeterRepository(source, prefs, dagger.Lazy { dao }, notifier, appScope)
 
         val collectJob = launch(dispatcher) { repo.liveTelemetry.collect {} }
         advanceUntilIdle()
@@ -375,6 +378,198 @@ class DefaultMeterRepositoryTest {
         collectJob.cancel()
         appScope.cancel()
     }
+
+    @Test
+    fun highTempAlert_triggersAndPersistsWhenSpeedAlertsDisabled() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val appScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val source = FakeTelemetrySource()
+        val prefs = InMemoryPreferencesRepository()
+        prefs.setSpeedAlertsEnabled(false)
+        prefs.setHighTempAlertEnabled(true)
+        prefs.setHighTempThresholdCelsius(38)
+        val dao = InMemoryChargingSessionDao()
+        val notifier = RecordingSpeedAlertNotifier()
+        val repo = DefaultMeterRepository(source, prefs, dagger.Lazy { dao }, notifier, appScope)
+
+        val collectJob = launch(dispatcher) { repo.liveTelemetry.collect {} }
+        advanceUntilIdle()
+
+        source.emit(makeReading(timestampEpochMs = 9_000_000L, rawCurrent = 3_000_000L, tempCelsius = 38.5))
+        advanceUntilIdle()
+        source.emit(makeReading(timestampEpochMs = 9_011_000L, rawCurrent = 3_000_000L, tempCelsius = 38.8))
+        advanceUntilIdle()
+
+        assertTrue(repo.activeSpeedAlert.value is ChargingSpeedAlert.HighTemperatureWarning)
+        assertEquals(1, notifier.alerts.size)
+        assertTrue(notifier.alerts.single() is ChargingSpeedAlert.HighTemperatureWarning)
+
+        // Enabling then disabling Speed Alerts must NOT clear an active High Temperature banner
+        prefs.setSpeedAlertsEnabled(true)
+        advanceUntilIdle()
+        prefs.setSpeedAlertsEnabled(false)
+        advanceUntilIdle()
+        assertTrue(repo.activeSpeedAlert.value is ChargingSpeedAlert.HighTemperatureWarning)
+
+        // Disabling High Temperature Alert clears the High Temperature banner
+        prefs.setHighTempAlertEnabled(false)
+        advanceUntilIdle()
+        assertNull(repo.activeSpeedAlert.value)
+
+        collectJob.cancel()
+        appScope.cancel()
+    }
+
+    @Test
+    fun disablingSpeedAlerts_clearsActiveSpeedBannerWhileKeepingHighTempEnabled() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val appScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val source = FakeTelemetrySource()
+        val prefs = InMemoryPreferencesRepository()
+        prefs.setSpeedAlertsEnabled(true)
+        prefs.setHighTempAlertEnabled(true)
+        prefs.setTargetSpeedThresholdWatts(null)
+        prefs.setSlowChargeThresholdWatts(10)
+        val dao = InMemoryChargingSessionDao()
+        val notifier = RecordingSpeedAlertNotifier()
+        val repo = DefaultMeterRepository(source, prefs, dagger.Lazy { dao }, notifier, appScope)
+
+        val collectJob = launch(dispatcher) { repo.liveTelemetry.collect {} }
+        advanceUntilIdle()
+
+        // Slow charging (~4.2W) past warm-up + 10s sustain triggers SlowCharging
+        source.emit(makeReading(timestampEpochMs = 10_000_000L, rawCurrent = 1_000_000L, tempCelsius = 30.0))
+        advanceUntilIdle()
+        source.emit(makeReading(timestampEpochMs = 10_016_000L, rawCurrent = 1_000_000L, tempCelsius = 30.0))
+        advanceUntilIdle()
+        source.emit(makeReading(timestampEpochMs = 10_027_000L, rawCurrent = 1_000_000L, tempCelsius = 30.0))
+        advanceUntilIdle()
+
+        assertTrue(repo.activeSpeedAlert.value is ChargingSpeedAlert.SlowCharging)
+
+        // Turning off Speed Alerts immediately clears the SlowCharging banner
+        prefs.setSpeedAlertsEnabled(false)
+        advanceUntilIdle()
+        assertNull(repo.activeSpeedAlert.value)
+
+        collectJob.cancel()
+        appScope.cancel()
+    }
+
+    @Test
+    fun dischargeRecording_integratesDischargeEnergyDeepSleepAndAutoStopsOnPlugIn() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val appScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val source = FakeTelemetrySource()
+        val prefs = InMemoryPreferencesRepository()
+        prefs.setAutoStopOnUnplug(true)
+        prefs.setDiscardShortSessions(false)
+        val dao = InMemoryChargingSessionDao()
+        val notifier = RecordingSpeedAlertNotifier()
+        val fakeClock = MutableFakeClockProvider(elapsedMs = 100_000L, uptimeMs = 50_000L)
+        val repo = DefaultMeterRepository(source, prefs, dagger.Lazy { dao }, notifier, appScope, fakeClock)
+
+        val events = mutableListOf<RecordingEvent>()
+        val collectJob = launch(dispatcher) { repo.liveTelemetry.collect {} }
+        val eventJob = launch(dispatcher) { repo.recordingEvents.collect { events += it } }
+        advanceUntilIdle()
+
+        // Start unplugged (discharge mode)
+        source.emit(
+            makeReading(
+                timestampEpochMs = 11_000_000L,
+                rawCurrent = -1_000_000L, // 1000 mA discharge
+                isCharging = false,
+                plugSource = PlugSource.UNPLUGGED,
+                voltageVolts = 4.0,
+                levelPercent = 80,
+            )
+        )
+        advanceUntilIdle()
+
+        val sessionId = repo.startRecording()
+        advanceUntilIdle()
+        assertEquals(SessionType.DISCHARGE, repo.liveTelemetry.value.activeSessionType)
+
+        // Advance 30s real time, 10s awake (66.7% deep sleep)
+        fakeClock.elapsedMs = 130_000L
+        fakeClock.uptimeMs = 60_000L
+        source.emit(
+            makeReading(
+                timestampEpochMs = 11_030_000L,
+                rawCurrent = -1_000_000L,
+                isCharging = false,
+                plugSource = PlugSource.UNPLUGGED,
+                voltageVolts = 4.0,
+                levelPercent = 79,
+            )
+        )
+        advanceUntilIdle()
+
+        // Plugging in a charger auto-stops the discharge session cleanly
+        fakeClock.elapsedMs = 160_000L
+        fakeClock.uptimeMs = 70_000L
+        source.emit(
+            makeReading(
+                timestampEpochMs = 11_060_000L,
+                rawCurrent = 3_000_000L,
+                isCharging = true,
+                plugSource = PlugSource.AC,
+                voltageVolts = 4.2,
+                levelPercent = 79,
+            )
+        )
+        advanceUntilIdle()
+
+        assertFalse(repo.liveTelemetry.value.isRecording)
+        assertTrue(RecordingEvent.AutoStoppedOnPlugIn in events)
+        val saved = dao.getSessionById(sessionId)!!
+        assertEquals(SessionType.DISCHARGE.name, saved.sessionType)
+        assertTrue(saved.accumulatedWh > 0.0)
+        assertTrue(saved.accumulatedMah > 0.0)
+        assertEquals(2.0 / 3.0, saved.deepSleepRatio!!, 0.02)
+
+        collectJob.cancel()
+        eventJob.cancel()
+        appScope.cancel()
+    }
+
+    @Test
+    fun unplugTransition_automaticallySavesDrainMarker() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val appScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val source = FakeTelemetrySource()
+        val prefs = InMemoryPreferencesRepository()
+        val dao = InMemoryChargingSessionDao()
+        val notifier = RecordingSpeedAlertNotifier()
+        val fakeClock = MutableFakeClockProvider(elapsedMs = 500_000L, uptimeMs = 200_000L)
+        val repo = DefaultMeterRepository(source, prefs, dagger.Lazy { dao }, notifier, appScope, fakeClock)
+
+        val collectJob = launch(dispatcher) { repo.liveTelemetry.collect {} }
+        advanceUntilIdle()
+
+        source.emit(makeReading(timestampEpochMs = 12_000_000L, rawCurrent = 3_000_000L, isCharging = true, plugSource = PlugSource.AC, levelPercent = 85))
+        advanceUntilIdle()
+        source.emit(makeReading(timestampEpochMs = 12_005_000L, rawCurrent = -400_000L, isCharging = false, plugSource = PlugSource.UNPLUGGED, levelPercent = 85))
+        advanceUntilIdle()
+
+        val marker = prefs.currentPrefs.drainMarker
+        assertTrue(marker != null)
+        assertEquals(85, marker!!.batteryLevelPct)
+        assertEquals(500_000L, marker.elapsedRealtimeMs)
+        assertEquals(200_000L, marker.uptimeMs)
+
+        collectJob.cancel()
+        appScope.cancel()
+    }
+}
+
+private class MutableFakeClockProvider(
+    var elapsedMs: Long = 0L,
+    var uptimeMs: Long = 0L,
+) : ClockProvider {
+    override fun elapsedRealtimeMs(): Long = elapsedMs
+    override fun uptimeMs(): Long = uptimeMs
 }
 
 private class FakeTelemetrySource : BatteryTelemetrySource {
@@ -401,6 +596,7 @@ private class RecordingSpeedAlertNotifier : SpeedAlertNotifier {
 private class InMemoryPreferencesRepository : PreferencesRepository {
     private val _prefs = MutableStateFlow(UserPreferences())
     override val preferences: Flow<UserPreferences> = _prefs
+    val currentPrefs: UserPreferences get() = _prefs.value
 
     override suspend fun setThemeMode(mode: ThemeMode) = _prefs.update { it.copy(themeMode = mode) }
     override suspend fun setUseDynamicColor(enabled: Boolean) = _prefs.update { it.copy(useDynamicColor = enabled) }
@@ -427,6 +623,8 @@ private class InMemoryPreferencesRepository : PreferencesRepository {
     override suspend fun setBatteryChemistry(chemistry: BatteryChemistry) = _prefs.update { it.copy(batteryChemistry = chemistry) }
     override suspend fun setDetectedInvertedPolarity(inverted: Boolean) = _prefs.update { it.copy(detectedInvertedPolarity = inverted) }
     override suspend fun setLastSeenWhatsNewId(releaseId: Int) = _prefs.update { it.copy(lastSeenWhatsNewId = releaseId) }
+    override suspend fun setSkipSplashAnimation(enabled: Boolean) = _prefs.update { it.copy(skipSplashAnimation = enabled) }
+    override suspend fun setDrainMarker(marker: DrainMarker) = _prefs.update { it.copy(drainMarker = marker) }
 }
 
 private class InMemoryChargingSessionDao : ChargingSessionDao {
@@ -485,6 +683,8 @@ private class InMemoryChargingSessionDao : ChargingSessionDao {
         accumulatedWh: Double,
         sampleCount: Int,
         isActive: Boolean,
+        accumulatedMah: Double,
+        deepSleepRatio: Double?,
     ) {
         sessions.update { list ->
             list.map { item ->
@@ -496,6 +696,8 @@ private class InMemoryChargingSessionDao : ChargingSessionDao {
                         avgWatts = avgWatts,
                         maxTempCelsius = maxTempCelsius,
                         accumulatedWh = accumulatedWh,
+                        accumulatedMah = accumulatedMah,
+                        deepSleepRatio = deepSleepRatio,
                         sampleCount = sampleCount,
                         isActive = isActive,
                     )

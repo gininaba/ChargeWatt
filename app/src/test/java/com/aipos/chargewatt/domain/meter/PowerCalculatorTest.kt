@@ -3,8 +3,10 @@ package com.aipos.chargewatt.domain.meter
 import com.aipos.chargewatt.domain.model.ChargingPhase
 import com.aipos.chargewatt.domain.model.ChargingSessionSummary
 import com.aipos.chargewatt.domain.model.CurrentUnitMode
+import com.aipos.chargewatt.domain.model.DrainMarker
 import com.aipos.chargewatt.domain.model.GaugeScale
 import com.aipos.chargewatt.domain.model.PlugSource
+import com.aipos.chargewatt.domain.model.SessionType
 import com.aipos.chargewatt.domain.model.TelemetryPoint
 import com.aipos.chargewatt.domain.model.TemperatureUnit
 import com.aipos.chargewatt.domain.model.ThermalZone
@@ -253,6 +255,131 @@ class PowerCalculatorTest {
         assertEquals(50.0, leaderboard[0].avgWatts, 0.01)
         assertEquals(40.0, leaderboard[0].avgMaxTempCelsius, 0.01)
         assertEquals("Car USB-C", leaderboard[1].chargerTag)
+    }
+
+    @Test
+    fun computeChargerLeaderboard_excludesDischargeSessions() {
+        val sessions = listOf(
+            ChargingSessionSummary(1L, 1000L, 2000L, 20, 60, 65.0, 48.0, 39.0, 10.0, PlugSource.AC, false, "Tecno 70W", sessionType = SessionType.CHARGING),
+            ChargingSessionSummary(2L, 3000L, 4000L, 80, 65, 8.0, 4.0, 36.0, 2.0, PlugSource.UNPLUGGED, false, "Gaming", sessionType = SessionType.DISCHARGE),
+        )
+        val leaderboard = PowerCalculator.computeChargerLeaderboard(sessions)
+        assertEquals(1, leaderboard.size)
+        assertEquals("Tecno 70W", leaderboard.single().chargerTag)
+    }
+
+    @Test
+    fun computeDeepSleepSnapshot_calculatesMarkerDeltaAndHandlesRebootFallback() {
+        val marker = DrainMarker(
+            timestampEpochMs = 1_000_000L,
+            elapsedRealtimeMs = 10_000_000L,
+            uptimeMs = 4_000_000L,
+            batteryLevelPct = 80,
+            chargeCounterUah = 4_000_000L,
+        )
+        // 2 hours later: 15 min awake, 105 min deep sleep (87.5% deep sleep), dropped 6% & 300 mAh
+        val snap = PowerCalculator.computeDeepSleepSnapshot(
+            nowElapsedRealtimeMs = 10_000_000L + 7_200_000L,
+            nowUptimeMs = 4_000_000L + 900_000L,
+            currentLevelPct = 74,
+            currentChargeCounterUah = 3_700_000L,
+            marker = marker,
+            useMarker = true,
+        )
+        assertEquals(7_200_000L, snap.totalElapsedMs)
+        assertEquals(900_000L, snap.awakeMs)
+        assertEquals(6_300_000L, snap.deepSleepMs)
+        assertEquals(87.5, snap.deepSleepPercent, 0.01)
+        assertEquals(-6, snap.batteryDeltaPct)
+        assertEquals(3.0, snap.drainRatePctPerHour!!, 0.01)
+        assertEquals(150.0, snap.drainRateMahPerHour!!, 0.1)
+        assertEquals(false, snap.isSinceBootFallback)
+
+        // Rebooted device (elapsedRealtime < marker.elapsedRealtimeMs) falls back to Since Boot
+        val rebootSnap = PowerCalculator.computeDeepSleepSnapshot(
+            nowElapsedRealtimeMs = 1_200_000L,
+            nowUptimeMs = 600_000L,
+            currentLevelPct = 70,
+            currentChargeCounterUah = 3_500_000L,
+            marker = marker,
+            useMarker = true,
+        )
+        assertEquals(true, rebootSnap.isSinceBootFallback)
+        assertEquals(50.0, rebootSnap.deepSleepPercent, 0.01)
+    }
+
+    @Test
+    fun computeCapacityWearSummary_filters20PctMinimumWeightsBySpanAndBackfillsLegacySamples() {
+        val shortTopUp = ChargingSessionSummary(
+            id = 1L,
+            startTimeEpochMs = 1_000L,
+            endTimeEpochMs = 2_000L,
+            startLevelPct = 70,
+            endLevelPct = 85, // +15% (< 20%, excluded)
+            peakWatts = 30.0,
+            avgWatts = 25.0,
+            maxTempCelsius = 35.0,
+            accumulatedWh = 3.0,
+            plugSource = PlugSource.AC,
+            isActive = false,
+            sessionType = SessionType.CHARGING,
+            accumulatedMah = 750.0,
+        )
+        val sessionA = ChargingSessionSummary(
+            id = 2L,
+            startTimeEpochMs = 3_000L,
+            endTimeEpochMs = 4_000L,
+            startLevelPct = 20,
+            endLevelPct = 40, // +20%, 960 mAh => 4800 mAh est (weight 20)
+            peakWatts = 45.0,
+            avgWatts = 40.0,
+            maxTempCelsius = 36.0,
+            accumulatedWh = 4.0,
+            plugSource = PlugSource.AC,
+            isActive = false,
+            sessionType = SessionType.CHARGING,
+            accumulatedMah = 960.0,
+        )
+        val sessionB = ChargingSessionSummary(
+            id = 3L,
+            startTimeEpochMs = 5_000L,
+            endTimeEpochMs = 6_000L,
+            startLevelPct = 20,
+            endLevelPct = 80, // +60%, 3000 mAh => 5000 mAh est (weight 60)
+            peakWatts = 60.0,
+            avgWatts = 45.0,
+            maxTempCelsius = 38.0,
+            accumulatedWh = 12.0,
+            plugSource = PlugSource.AC,
+            isActive = false,
+            sessionType = SessionType.CHARGING,
+            accumulatedMah = 3000.0,
+        )
+        val discharge = ChargingSessionSummary(
+            id = 4L,
+            startTimeEpochMs = 7_000L,
+            endTimeEpochMs = 8_000L,
+            startLevelPct = 80,
+            endLevelPct = 40,
+            peakWatts = 6.0,
+            avgWatts = 3.0,
+            maxTempCelsius = 35.0,
+            accumulatedWh = 8.0,
+            plugSource = PlugSource.UNPLUGGED,
+            isActive = false,
+            sessionType = SessionType.DISCHARGE,
+            accumulatedMah = 2000.0,
+        )
+
+        val wear = PowerCalculator.computeCapacityWearSummary(
+            sessions = listOf(shortTopUp, sessionA, sessionB, discharge),
+            samplesBySessionId = emptyMap(),
+            designCapacityMah = 5000,
+        )
+        assertEquals(2, wear.qualifyingSessionCount)
+        // Weighted average: (4800*20 + 5000*60) / 80 = 4950 mAh => 99.0% of 5000 mAh
+        assertEquals(4950, wear.weightedCapacityMah)
+        assertEquals(99.0, wear.healthPercentOfDesign!!, 0.05)
     }
 }
 

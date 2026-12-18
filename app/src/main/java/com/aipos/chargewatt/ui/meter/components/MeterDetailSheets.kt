@@ -407,10 +407,13 @@ fun ThermalDetailSheet(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     Text(
                         text = stringResource(R.string.sheet_thermal_title),
                         style = MaterialTheme.typography.titleLarge,
@@ -426,6 +429,8 @@ fun ThermalDetailSheet(
                     text = String.format(Locale.US, "%.1f %s", displayTemp, unitSuffix),
                     style = ChargeWattThemeExtras.monoTypography.telemetryLarge,
                     color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
 

@@ -120,14 +120,26 @@ fun SettingsScreen(
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
+    var pendingAlertPermissionKey by rememberSaveable { mutableStateOf<String?>(null) }
 
     val alertNotificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { isGranted ->
+        val pendingKey = pendingAlertPermissionKey
+        pendingAlertPermissionKey = null
         if (isGranted) {
-            onEvent(SettingsEvent.SetSpeedAlertsEnabled(true))
+            when {
+                pendingKey == PERMISSION_ACTION_SPEED ->
+                    onEvent(SettingsEvent.SetSpeedAlertsEnabled(true))
+                pendingKey == PERMISSION_ACTION_HIGH_TEMP ->
+                    onEvent(SettingsEvent.SetHighTempAlertEnabled(true))
+                pendingKey?.startsWith(PERMISSION_ACTION_CHARGE_LIMIT_PREFIX) == true -> {
+                    pendingKey.removePrefix(PERMISSION_ACTION_CHARGE_LIMIT_PREFIX)
+                        .toIntOrNull()
+                        ?.let { pct -> onEvent(SettingsEvent.SetChargeLimitTargetPct(pct)) }
+                }
+            }
         } else {
-            onEvent(SettingsEvent.SetSpeedAlertsEnabled(false))
             scope.launch {
                 val result = snackbarHostState.showSnackbar(
                     message = resources.getString(R.string.settings_notifications_denied_message),
@@ -141,6 +153,20 @@ fun SettingsScreen(
                     context.startActivity(intent)
                 }
             }
+        }
+    }
+
+    fun requestNotificationPermissionOrRun(actionKey: String, onAllowed: () -> Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingAlertPermissionKey = actionKey
+            alertNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            onAllowed()
         }
     }
 
@@ -386,7 +412,7 @@ fun SettingsScreen(
                 modifier = Modifier.padding(vertical = 8.dp),
             )
 
-            // Section 3: Charging Speed Alerts
+            // Section 3: Charging & Safety Alerts
             SettingsSectionHeader(title = stringResource(R.string.settings_section_alerts))
 
             SettingsSwitchRow(
@@ -394,16 +420,12 @@ fun SettingsScreen(
                 description = stringResource(R.string.settings_alerts_enable_desc),
                 checked = prefs.speedAlertsEnabled,
                 onCheckedChange = { enable ->
-                    if (enable &&
-                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                        ContextCompat.checkSelfPermission(
-                            context,
-                            Manifest.permission.POST_NOTIFICATIONS,
-                        ) != PackageManager.PERMISSION_GRANTED
-                    ) {
-                        alertNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    if (enable) {
+                        requestNotificationPermissionOrRun(PERMISSION_ACTION_SPEED) {
+                            onEvent(SettingsEvent.SetSpeedAlertsEnabled(true))
+                        }
                     } else {
-                        onEvent(SettingsEvent.SetSpeedAlertsEnabled(enable))
+                        onEvent(SettingsEvent.SetSpeedAlertsEnabled(false))
                     }
                 },
             )
@@ -438,65 +460,85 @@ fun SettingsScreen(
                         checked = prefs.speedDropAlertEnabled,
                         onCheckedChange = { onEvent(SettingsEvent.SetSpeedDropAlertEnabled(it)) },
                     )
-
-                    SettingsSegmentedRow(
-                        title = stringResource(R.string.settings_alerts_charge_limit),
-                        options = listOf(null, 80, 85, 90),
-                        selected = prefs.chargeLimitTargetPct,
-                        labelFor = { pct ->
-                            if (pct == null) {
-                                stringResource(R.string.settings_alerts_off)
-                            } else {
-                                stringResource(R.string.settings_alerts_charge_limit_pct, pct)
-                            }
-                        },
-                        onSelect = { onEvent(SettingsEvent.SetChargeLimitTargetPct(it)) },
-                    )
-
-                    SettingsSwitchRow(
-                        title = stringResource(R.string.settings_alerts_high_temp),
-                        description = stringResource(
-                            R.string.settings_alerts_high_temp_desc,
-                            PowerCalculator.formatTemperatureWithUnit(
-                                prefs.highTempThresholdCelsius.toDouble(),
-                                prefs.temperatureUnit,
-                            ),
-                        ),
-                        checked = prefs.highTempAlertEnabled,
-                        onCheckedChange = { onEvent(SettingsEvent.SetHighTempAlertEnabled(it)) },
-                    )
-
-                    AnimatedVisibility(visible = prefs.highTempAlertEnabled) {
-                        SettingsSegmentedRow(
-                            title = stringResource(R.string.settings_alerts_high_temp_threshold),
-                            options = listOf(36, 38, 40, 42),
-                            selected = prefs.highTempThresholdCelsius,
-                            labelFor = { tempC ->
-                                val converted = PowerCalculator.formatTemperature(
-                                    tempC.toDouble(),
-                                    prefs.temperatureUnit,
-                                )
-                                val unitSuffix = if (prefs.temperatureUnit == TemperatureUnit.CELSIUS) "°C" else "°F"
-                                "${converted.roundToInt()}$unitSuffix"
-                            },
-                            onSelect = { onEvent(SettingsEvent.SetHighTempThresholdCelsius(it)) },
-                        )
-                    }
-
-                    SettingsSwitchRow(
-                        title = stringResource(R.string.settings_alerts_high_priority_safety),
-                        description = stringResource(R.string.settings_alerts_high_priority_safety_desc),
-                        checked = prefs.highPrioritySafetyAlerts,
-                        onCheckedChange = { onEvent(SettingsEvent.SetHighPrioritySafetyAlerts(it)) },
-                    )
-
-                    SettingsSwitchRow(
-                        title = stringResource(R.string.settings_alerts_automation_broadcast),
-                        description = stringResource(R.string.settings_alerts_automation_broadcast_desc),
-                        checked = prefs.automationBroadcastEnabled,
-                        onCheckedChange = { onEvent(SettingsEvent.SetAutomationBroadcastEnabled(it)) },
-                    )
                 }
+            }
+
+            SettingsSwitchRow(
+                title = stringResource(R.string.settings_alerts_high_temp),
+                description = stringResource(
+                    R.string.settings_alerts_high_temp_desc,
+                    PowerCalculator.formatTemperatureWithUnit(
+                        prefs.highTempThresholdCelsius.toDouble(),
+                        prefs.temperatureUnit,
+                    ),
+                ),
+                checked = prefs.highTempAlertEnabled,
+                onCheckedChange = { enable ->
+                    if (enable) {
+                        requestNotificationPermissionOrRun(PERMISSION_ACTION_HIGH_TEMP) {
+                            onEvent(SettingsEvent.SetHighTempAlertEnabled(true))
+                        }
+                    } else {
+                        onEvent(SettingsEvent.SetHighTempAlertEnabled(false))
+                    }
+                },
+            )
+
+            AnimatedVisibility(visible = prefs.highTempAlertEnabled) {
+                SettingsSegmentedRow(
+                    title = stringResource(R.string.settings_alerts_high_temp_threshold),
+                    options = listOf(36, 38, 40, 42),
+                    selected = prefs.highTempThresholdCelsius,
+                    labelFor = { tempC ->
+                        val converted = PowerCalculator.formatTemperature(
+                            tempC.toDouble(),
+                            prefs.temperatureUnit,
+                        )
+                        val unitSuffix = if (prefs.temperatureUnit == TemperatureUnit.CELSIUS) "°C" else "°F"
+                        "${converted.roundToInt()}$unitSuffix"
+                    },
+                    onSelect = { onEvent(SettingsEvent.SetHighTempThresholdCelsius(it)) },
+                )
+            }
+
+            SettingsSegmentedRow(
+                title = stringResource(R.string.settings_alerts_charge_limit),
+                options = listOf(null, 80, 85, 90),
+                selected = prefs.chargeLimitTargetPct,
+                labelFor = { pct ->
+                    if (pct == null) {
+                        stringResource(R.string.settings_alerts_off)
+                    } else {
+                        stringResource(R.string.settings_alerts_charge_limit_pct, pct)
+                    }
+                },
+                onSelect = { pct ->
+                    if (pct != null) {
+                        requestNotificationPermissionOrRun("$PERMISSION_ACTION_CHARGE_LIMIT_PREFIX$pct") {
+                            onEvent(SettingsEvent.SetChargeLimitTargetPct(pct))
+                        }
+                    } else {
+                        onEvent(SettingsEvent.SetChargeLimitTargetPct(null))
+                    }
+                },
+            )
+
+            AnimatedVisibility(visible = prefs.hasSafetyAlertEnabled) {
+                SettingsSwitchRow(
+                    title = stringResource(R.string.settings_alerts_high_priority_safety),
+                    description = stringResource(R.string.settings_alerts_high_priority_safety_desc),
+                    checked = prefs.highPrioritySafetyAlerts,
+                    onCheckedChange = { onEvent(SettingsEvent.SetHighPrioritySafetyAlerts(it)) },
+                )
+            }
+
+            AnimatedVisibility(visible = prefs.hasAnyAlertEnabled) {
+                SettingsSwitchRow(
+                    title = stringResource(R.string.settings_alerts_automation_broadcast),
+                    description = stringResource(R.string.settings_alerts_automation_broadcast_desc),
+                    checked = prefs.automationBroadcastEnabled,
+                    onCheckedChange = { onEvent(SettingsEvent.SetAutomationBroadcastEnabled(it)) },
+                )
             }
 
             HorizontalDivider(
@@ -529,6 +571,13 @@ fun SettingsScreen(
                     onCheckedChange = { onEvent(SettingsEvent.SetDynamicColor(it)) },
                 )
             }
+
+            SettingsSwitchRow(
+                title = stringResource(R.string.settings_skip_splash),
+                description = stringResource(R.string.settings_skip_splash_desc),
+                checked = prefs.skipSplashAnimation,
+                onCheckedChange = { onEvent(SettingsEvent.SetSkipSplashAnimation(it)) },
+            )
 
             SettingsSegmentedRow(
                 title = stringResource(R.string.settings_temp_unit),
@@ -666,6 +715,10 @@ fun SettingsScreen(
         )
     }
 }
+
+private const val PERMISSION_ACTION_SPEED = "speed"
+private const val PERMISSION_ACTION_HIGH_TEMP = "high_temp"
+private const val PERMISSION_ACTION_CHARGE_LIMIT_PREFIX = "charge_limit:"
 
 @Composable
 private fun SettingsSectionHeader(title: String) {

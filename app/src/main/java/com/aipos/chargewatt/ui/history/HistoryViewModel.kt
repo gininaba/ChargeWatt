@@ -15,6 +15,7 @@ import com.aipos.chargewatt.domain.model.ChargerBenchmarkEntry
 import com.aipos.chargewatt.domain.model.ChargingSessionSummary
 import com.aipos.chargewatt.domain.model.LifetimeStats
 import com.aipos.chargewatt.domain.model.SessionDetailData
+import com.aipos.chargewatt.domain.model.SessionType
 import com.aipos.chargewatt.domain.model.TemperatureUnit
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -33,12 +34,19 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+enum class SessionTypeFilter {
+    ALL,
+    CHARGING,
+    DISCHARGE,
+}
+
 @Immutable
 data class HistoryUiState(
     val isLoading: Boolean = true,
     val sessions: List<ChargingSessionSummary> = emptyList(),
     val stats: LifetimeStats = LifetimeStats(),
     val availableTags: List<String> = emptyList(),
+    val selectedTypeFilter: SessionTypeFilter = SessionTypeFilter.ALL,
     val selectedTagFilter: String? = null,
     val selectedSessionId: Long? = null,
     val selectedDetail: SessionDetailData? = null,
@@ -52,15 +60,15 @@ data class HistoryUiState(
     val isCompareMode: Boolean = false,
     val compareSelectedIds: List<Long> = emptyList(),
 ) {
+    val hasDischargeSessions: Boolean
+        get() = sessions.any { it.sessionType == SessionType.DISCHARGE }
+
     val visibleSessions: List<ChargingSessionSummary>
-        get() = if (selectedTagFilter == null) {
-            sessions
-        } else {
-            sessions.filter { it.chargerTag == selectedTagFilter }
-        }
+        get() = filterSessions(sessions, selectedTypeFilter, selectedTagFilter)
 }
 
 sealed interface HistoryEvent {
+    data class SelectTypeFilter(val filter: SessionTypeFilter) : HistoryEvent
     data class SelectTagFilter(val tag: String?) : HistoryEvent
     data class SelectSession(val sessionId: Long) : HistoryEvent
     data class RequestDelete(val sessionId: Long) : HistoryEvent
@@ -125,11 +133,12 @@ class HistoryViewModel @Inject constructor(
                 val leaderboard = PowerCalculator.computeChargerLeaderboard(sessions)
                 _state.update { current ->
                     val activeFilter = current.selectedTagFilter?.takeIf { it in distinctTags }
-                    val visible = if (activeFilter == null) {
-                        sessions
+                    val activeType = if (sessions.any { it.sessionType == SessionType.DISCHARGE }) {
+                        current.selectedTypeFilter
                     } else {
-                        sessions.filter { it.chargerTag == activeFilter }
+                        SessionTypeFilter.ALL
                     }
+                    val visible = filterSessions(sessions, activeType, activeFilter)
                     val resolvedSelectedId = current.selectedSessionId
                         ?.takeIf { id -> visible.any { it.id == id } }
                         ?: visible.firstOrNull()?.id
@@ -141,6 +150,7 @@ class HistoryViewModel @Inject constructor(
                         sessions = sessions,
                         stats = stats,
                         availableTags = distinctTags,
+                        selectedTypeFilter = activeType,
                         selectedTagFilter = activeFilter,
                         selectedSessionId = resolvedSelectedId,
                         temperatureUnit = tempUnit,
@@ -170,14 +180,30 @@ class HistoryViewModel @Inject constructor(
 
     fun onEvent(event: HistoryEvent) {
         when (event) {
+            is HistoryEvent.SelectTypeFilter -> {
+                _state.update { current ->
+                    val visible = filterSessions(
+                        sessions = current.sessions,
+                        typeFilter = event.filter,
+                        tagFilter = current.selectedTagFilter,
+                    )
+                    val resolvedSelectedId = current.selectedSessionId
+                        ?.takeIf { id -> visible.any { it.id == id } }
+                        ?: visible.firstOrNull()?.id
+                    current.copy(
+                        selectedTypeFilter = event.filter,
+                        selectedSessionId = resolvedSelectedId,
+                    )
+                }
+            }
             is HistoryEvent.SelectTagFilter -> {
                 _state.update { current ->
                     val nextFilter = if (current.selectedTagFilter == event.tag) null else event.tag
-                    val visible = if (nextFilter == null) {
-                        current.sessions
-                    } else {
-                        current.sessions.filter { it.chargerTag == nextFilter }
-                    }
+                    val visible = filterSessions(
+                        sessions = current.sessions,
+                        typeFilter = current.selectedTypeFilter,
+                        tagFilter = nextFilter,
+                    )
                     val resolvedSelectedId = current.selectedSessionId
                         ?.takeIf { id -> visible.any { it.id == id } }
                         ?: visible.firstOrNull()?.id
@@ -339,3 +365,17 @@ private data class HistoryStreamTuple(
     val highTempThresholdCelsius: Int,
     val recentTags: List<String>,
 )
+
+private fun filterSessions(
+    sessions: List<ChargingSessionSummary>,
+    typeFilter: SessionTypeFilter,
+    tagFilter: String?,
+): List<ChargingSessionSummary> = sessions.filter { session ->
+    val matchesType = when (typeFilter) {
+        SessionTypeFilter.ALL -> true
+        SessionTypeFilter.CHARGING -> session.sessionType == SessionType.CHARGING
+        SessionTypeFilter.DISCHARGE -> session.sessionType == SessionType.DISCHARGE
+    }
+    val matchesTag = tagFilter == null || session.chargerTag == tagFilter
+    matchesType && matchesTag
+}

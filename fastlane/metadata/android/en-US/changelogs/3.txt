@@ -1,0 +1,6 @@
+v1.2.0:
+- New Drain tab: CPU Deep Sleep % vs. Awake monitor, drain rates & offline App Activity Inspector with Stop/Stopped status
+- Floating Mini-Wattage Pill overlay with edge snap, expandable HUD & gaming touch-passthrough lock
+- Health tab: Multi-session battery capacity & wear trend chart (20%+ charging sessions)
+- Full Discharge session recording & History All/Charging/Discharge filters
+- Independent High-Temp & Charge Limit alerts + Skip startup splash animation option

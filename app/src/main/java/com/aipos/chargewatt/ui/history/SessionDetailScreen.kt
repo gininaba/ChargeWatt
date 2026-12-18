@@ -63,6 +63,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aipos.chargewatt.R
 import com.aipos.chargewatt.domain.meter.PowerCalculator
 import com.aipos.chargewatt.domain.model.SessionDetailData
+import com.aipos.chargewatt.domain.model.SessionType
 import com.aipos.chargewatt.domain.model.TemperatureUnit
 import com.aipos.chargewatt.ui.history.components.SessionDualCurveChart
 import com.aipos.chargewatt.ui.meter.formatElapsed
@@ -290,8 +291,10 @@ internal fun SessionDetailPane(
                     startLevelPct = session.startLevelPct,
                     endLevelPct = session.endLevelPct,
                     thermalThresholdCelsius = highTempThresholdCelsius.toDouble(),
+                    sessionType = session.sessionType,
                 )
             }
+            val isDischarge = session.sessionType == SessionType.DISCHARGE
             val cardColor = if (showBackButton) {
                 colorScheme.surfaceContainerLow
             } else {
@@ -309,7 +312,11 @@ internal fun SessionDetailPane(
                     text = stringResource(
                         R.string.format_two_part_bullet,
                         formattedDate,
-                        plugSourceLabel(session.plugSource),
+                        if (isDischarge) {
+                            stringResource(R.string.history_session_type_discharge)
+                        } else {
+                            plugSourceLabel(session.plugSource)
+                        },
                     ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = colorScheme.onSurfaceVariant,
@@ -456,7 +463,9 @@ internal fun SessionDetailPane(
                         )
                         HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.35f))
                         DetailMetricRow(
-                            label = stringResource(R.string.session_detail_energy),
+                            label = stringResource(
+                                if (isDischarge) R.string.session_detail_energy_used else R.string.session_detail_energy
+                            ),
                             value = String.format(
                                 Locale.US,
                                 "%.2f %s",
@@ -506,6 +515,29 @@ internal fun SessionDetailPane(
                                     analytics.chargeRatePctPer10Min,
                                 ),
                                 valueColor = colorScheme.primary,
+                            )
+                        }
+                        if (analytics.drainRatePctPerHour != null) {
+                            HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.35f))
+                            DetailMetricRow(
+                                label = stringResource(R.string.session_detail_drain_rate),
+                                value = stringResource(
+                                    R.string.session_detail_drain_rate_format,
+                                    analytics.drainRatePctPerHour,
+                                ),
+                                valueColor = colorScheme.tertiary,
+                            )
+                        }
+                        if (session.deepSleepRatio != null) {
+                            HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.35f))
+                            DetailMetricRow(
+                                label = stringResource(R.string.session_detail_deep_sleep),
+                                value = String.format(
+                                    Locale.US,
+                                    "%.1f%%",
+                                    (session.deepSleepRatio * 100.0).coerceIn(0.0, 100.0),
+                                ),
+                                valueColor = ChargeWattThemeExtras.extendedColors.success,
                             )
                         }
                         HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.35f))

@@ -3,6 +3,7 @@
 
     <!-- Bottom Navigation -->
     <string name="nav_meter">Meter</string>
+    <string name="nav_drain">Drain</string>
     <string name="nav_history">History</string>
     <string name="nav_health">Health</string>
     <string name="nav_settings">Settings</string>
@@ -92,6 +93,7 @@
     <string name="notification_channel_name">Charging Session Recording</string>
     <string name="notification_channel_desc">Displays live charging wattage and accumulated energy while recording a session.</string>
     <string name="notification_title_recording">Recording Charging Session</string>
+    <string name="notification_title_recording_discharge">Recording Discharge Session</string>
     <string name="notification_body_format">%1$.1f W • %2$s mA • %3$d%% • %4$.2f Wh</string>
     <string name="notification_action_stop">Stop</string>
 
@@ -199,6 +201,8 @@
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_dynamic_color">Material You Dynamic Color</string>
     <string name="settings_dynamic_color_desc">Adapt palette to your wallpaper instead of Cobalt Volt &amp; Solar Amber</string>
+    <string name="settings_skip_splash">Skip startup splash animation</string>
+    <string name="settings_skip_splash_desc">Open directly to the Meter screen without waiting for the launch splash transition</string>
     <string name="settings_temp_unit">Temperature Unit</string>
     <string name="settings_temp_celsius">Celsius (°C)</string>
     <string name="settings_temp_fahrenheit">Fahrenheit (°F)</string>
@@ -208,6 +212,7 @@
     <string name="snackbar_recording_started">Recording charging session</string>
     <string name="snackbar_recording_saved">Session saved to History</string>
     <string name="snackbar_recording_auto_stopped">Charger unplugged — session saved to History</string>
+    <string name="snackbar_recording_auto_stopped_plug_in">Charger plugged in — discharge session saved to History</string>
     <string name="snackbar_session_tag_saved">Session details saved</string>
 
     <!-- Quick Settings Tile -->
@@ -254,7 +259,7 @@
     <string name="format_two_part_bullet">%1$s • %2$s</string>
     <string name="history_detail_placeholder_title">Select a session</string>
     <string name="history_detail_placeholder_body">Choose a recorded charging session from the list to inspect its power curve, thermal behavior, and CSV export.</string>
-    <string name="settings_notifications_denied_message">Notification permission is off. Enable notifications in App Settings for charging speed alerts.</string>
+    <string name="settings_notifications_denied_message">Notification permission is off. Enable notifications in App Settings for charging and safety alerts.</string>
     <string name="settings_open_app_settings">App Settings</string>
 
     <!-- Charging Speed Alerts -->
@@ -270,9 +275,9 @@
     <string name="alert_power_drop_body">Power fell to %1$.1f W from %2$.1f W peak. Check battery temperature or cable.</string>
     <string name="alert_dismiss_desc">Dismiss alert</string>
 
-    <!-- Settings: Charging Speed Alerts -->
-    <string name="settings_section_alerts">Charging Speed Alerts</string>
-    <string name="settings_alerts_enable">Enable Speed Alerts</string>
+    <!-- Settings: Charging & Safety Alerts -->
+    <string name="settings_section_alerts">Charging &amp; Safety Alerts</string>
+    <string name="settings_alerts_enable">Speed Alerts</string>
     <string name="settings_alerts_enable_desc">Notify on slow charging, target wattage milestones, or sudden power drops</string>
     <string name="settings_alerts_slow_threshold">Slow Charge Threshold</string>
     <string name="settings_alerts_target_speed">Fast-Charge Milestone</string>
@@ -328,6 +333,7 @@
     <string name="history_import_empty_file">Backup file contains no sessions</string>
     <string name="history_import_failed">Could not import backup JSON</string>
     <string name="history_leaderboard_title">Charger &amp; Cable Leaderboard</string>
+    <string name="history_leaderboard_banner_title">Charger Leaderboard</string>
     <plurals name="history_leaderboard_subtitle">
         <item quantity="one">%1$d tagged charger ranked by average wattage</item>
         <item quantity="other">%1$d tagged chargers ranked by average wattage</item>
@@ -399,20 +405,95 @@
 
     <!-- What's New Sheet -->
     <string name="whats_new_title">What\'s new in 電荷Watt</string>
-    <string name="whats_new_subtitle">Recent fixes, battery safety controls, and History upgrades</string>
+    <string name="whats_new_subtitle">Drain diagnostics, floating wattage pill, wear tracking, and community fixes</string>
     <string name="whats_new_version_badge">v%1$s</string>
     <string name="whats_new_action_continue">Continue</string>
     <string name="whats_new_close_desc">Close what\'s new</string>
-    <string name="whats_new_item_autostop_title">Reliable background auto-stop</string>
-    <string name="whats_new_item_autostop_desc" formatted="false">Auto-stop now detects unplugs reliably while the screen is off or after reaching 100%, with accurate Plugged • Idle status.</string>
-    <string name="whats_new_item_thermal_title">Configurable thermal &amp; safety alerts</string>
-    <string name="whats_new_item_thermal_desc">Choose a 36–42 °C alert threshold, enable audible safety alerts, or send broadcasts for Tasker smart-plug cutoffs.</string>
-    <string name="whats_new_item_sic_title">Silicon-Carbon (Si-C) battery profile</string>
-    <string name="whats_new_item_sic_desc">Select Si-C chemistry in Settings for accurate Health diagnostics and anode longevity guidance.</string>
-    <string name="whats_new_item_history_title">Charger leaderboard &amp; JSON restore</string>
-    <string name="whats_new_item_history_desc">Rank tagged chargers by wattage and temperature in History, and import exported JSON backups anytime.</string>
-    <string name="whats_new_item_chart_title">Thermal zones &amp; charge-rate metrics</string>
-    <string name="whats_new_item_chart_desc" formatted="false">See high-temperature shading, time spent warm, and % gained per 10 minutes on Session Detail.</string>
-    <string name="whats_new_item_motion_title">Theme-aware splash &amp; smoother tabs</string>
-    <string name="whats_new_item_motion_desc">Black and white splash logos adapt to light and dark themes, paired with faster directional tab transitions.</string>
+    <string name="whats_new_item_drain_title">Drain tab: Deep Sleep &amp; App Inspector</string>
+    <string name="whats_new_item_drain_desc" formatted="false">Monitor CPU Deep Sleep % vs. Awake wakelock time, live discharge rate, and active apps with one-tap Force Stop / Restrict shortcuts.</string>
+    <string name="whats_new_item_overlay_title">Floating Mini-Wattage Pill</string>
+    <string name="whats_new_item_overlay_desc" formatted="false">Watch live W, °C, and % over games or other apps with edge-snap dragging, tap-to-expand HUD, and touch-passthrough lock.</string>
+    <string name="whats_new_item_wear_title">Multi-session capacity &amp; wear trend</string>
+    <string name="whats_new_item_wear_desc" formatted="false">Health now estimates true battery capacity over time from recorded 20%+ charging sessions on an interactive trend chart.</string>
+    <string name="whats_new_item_discharge_title">Discharge session recording</string>
+    <string name="whats_new_item_discharge_desc" formatted="false">Record discharge curves while unplugged with Energy Used, Drain Rate (%/h), Deep Sleep %, and History type filters.</string>
+    <string name="whats_new_item_safety_decoupled_title">Independent safety &amp; thermal alerts</string>
+    <string name="whats_new_item_safety_decoupled_desc">High Temperature Alert and Charge Limit Reminder now work independently even when Speed Alerts are turned off.</string>
+    <string name="whats_new_item_fast_launch_title">Skip startup splash &amp; faster cold launch</string>
+    <string name="whats_new_item_fast_launch_desc">Optional setting to skip the startup splash transition, paired with lazy database loading and compact-screen UI fixes.</string>
+
+    <!-- Drain & App Activity Inspector -->
+    <string name="drain_title">Drain &amp; Apps</string>
+    <string name="drain_refresh_desc">Refresh app activity</string>
+    <string name="drain_deep_sleep_section">Deep Sleep &amp; Discharge</string>
+    <string name="drain_window_total_format">Measured over %1$s</string>
+    <string name="drain_marker_fallback_hint">Showing since device boot (tap Reset Marker to start a custom window)</string>
+    <string name="drain_reset_marker">Reset Marker</string>
+    <string name="drain_marker_reset_snackbar">Drain marker reset to current state</string>
+    <string name="drain_mode_since_marker">Since Marker</string>
+    <string name="drain_mode_since_boot">Since Boot</string>
+    <string name="drain_deep_sleep_label">Deep Sleep</string>
+    <string name="drain_awake_label">CPU Awake</string>
+    <string name="drain_live_load_label">Live Discharge</string>
+    <string name="drain_plugged_in_badge">Plugged In</string>
+    <string name="drain_avg_rate_label">Avg Drain Rate</string>
+    <string name="drain_record_session">Record Drain Session</string>
+    <string name="drain_stop_recording">Stop Drain Recording</string>
+    <string name="drain_charging_recording_active">Charging recording active</string>
+    <string name="drain_recording_started">Recording discharge session</string>
+    <string name="drain_apps_section">App Activity Inspector</string>
+    <string name="drain_window_6h">6h</string>
+    <string name="drain_window_24h">24h</string>
+    <string name="drain_usage_access_title">Inspect active apps offline</string>
+    <string name="drain_usage_access_body">Grant Usage Access to see which apps spent the most foreground time and jump straight to system Force Stop or Battery Restriction. All data stays 100% on-device.</string>
+    <string name="drain_grant_usage_access">Grant Usage Access</string>
+    <string name="drain_apps_empty">No active app usage recorded in this window yet.</string>
+    <string name="drain_app_unrestricted_badge">Unrestricted</string>
+    <string name="drain_app_usage_summary">%1$s active • %2$d%%</string>
+    <string name="drain_app_stop_action">Stop</string>
+    <string name="drain_app_stopped_badge">Stopped</string>
+    <string name="drain_app_stop_hint">Background cache cleared — tap Force stop or Battery → Restricted in App Info</string>
+
+    <!-- History & Session Detail: Discharge Sessions -->
+    <string name="history_filter_charging">Charging</string>
+    <string name="history_filter_discharge">Discharge</string>
+    <string name="history_session_type_discharge">Discharge</string>
+    <string name="session_detail_energy_used">Energy Used</string>
+    <string name="session_detail_drain_rate">Drain Rate</string>
+    <string name="session_detail_drain_rate_format">-%1$.1f%% / hr</string>
+    <string name="session_detail_deep_sleep">Deep Sleep</string>
+
+    <!-- Health: Multi-Session Capacity & Wear Trend -->
+    <string name="health_section_capacity_trend">Capacity &amp; Wear Trend</string>
+    <string name="health_capacity_weighted_label">Multi-Session Est. Capacity</string>
+    <plurals name="health_capacity_sessions_basis">
+        <item quantity="one">Based on %1$d session</item>
+        <item quantity="other">Based on %1$d sessions</item>
+    </plurals>
+    <string name="health_capacity_empty_title">Record a full charge to track wear</string>
+    <string name="health_capacity_empty_body" formatted="false">Completed charging sessions with at least 20% charge gain are weighted automatically to estimate true battery capacity over time.</string>
+    <plurals name="health_capacity_chart_desc">
+        <item quantity="one">Battery capacity wear trend across %1$d qualifying charging session</item>
+        <item quantity="other">Battery capacity wear trend across %1$d qualifying charging sessions</item>
+    </plurals>
+    <string name="health_capacity_scrub_primary">%1$d mAh est. • +%2$d%% span</string>
+    <string name="health_capacity_scrub_secondary">%1$s • %2$d mAh delivered</string>
+    <string name="health_capacity_legend_est">Est. Full</string>
+    <string name="health_capacity_legend_design">Design (%1$d mAh)</string>
+
+    <!-- Floating Mini-Wattage Pill Overlay -->
+    <string name="overlay_start_desc">Start floating mini-meter overlay</string>
+    <string name="overlay_stop_desc">Close floating mini-meter overlay</string>
+    <string name="overlay_permission_prompt">Allow "Display over other apps" for 電荷Watt to show the floating wattage pill</string>
+    <string name="overlay_channel_name">Floating Wattage Overlay</string>
+    <string name="overlay_channel_desc">Keeps the compact floating wattage and temperature pill visible over other apps.</string>
+    <string name="overlay_notification_title">Floating Wattage Pill Active</string>
+    <string name="overlay_notification_body">Tap pill to expand or drag to snap. Lock touch for gaming passthrough.</string>
+    <string name="overlay_notification_locked_body">Touch passthrough locked for gaming. Tap Unlock to move or close the pill.</string>
+    <string name="overlay_locked_toast">Touch locked — unlock from notification or Meter overlay icon</string>
+    <string name="overlay_placeholder_text">0.0 W • —°C • —%</string>
+    <string name="overlay_action_lock">Lock Touch</string>
+    <string name="overlay_action_unlock">Unlock</string>
+    <string name="overlay_action_open">Open App</string>
+    <string name="overlay_action_close">Close</string>
 </resources>

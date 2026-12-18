@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -46,6 +47,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -80,6 +84,7 @@ import com.aipos.chargewatt.domain.meter.PowerCalculator
 import com.aipos.chargewatt.domain.model.ChargerBenchmarkEntry
 import com.aipos.chargewatt.domain.model.ChargingSessionSummary
 import com.aipos.chargewatt.domain.model.LifetimeStats
+import com.aipos.chargewatt.domain.model.SessionType
 import com.aipos.chargewatt.domain.model.TemperatureUnit
 import com.aipos.chargewatt.ui.meter.formatElapsed
 import com.aipos.chargewatt.ui.meter.plugSourceLabel
@@ -472,7 +477,35 @@ private fun HistorySessionList(
             }
         }
 
-        if (state.availableTags.size >= 2) {
+        if (state.hasDischargeSessions) {
+            item(key = "type_filters", contentType = "type_filter_bar") {
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    SessionTypeFilter.entries.forEachIndexed { index, filter ->
+                        val labelRes = when (filter) {
+                            SessionTypeFilter.ALL -> R.string.history_filter_all
+                            SessionTypeFilter.CHARGING -> R.string.history_filter_charging
+                            SessionTypeFilter.DISCHARGE -> R.string.history_filter_discharge
+                        }
+                        SegmentedButton(
+                            selected = state.selectedTypeFilter == filter,
+                            onClick = { onEvent(HistoryEvent.SelectTypeFilter(filter)) },
+                            shape = SegmentedButtonDefaults.itemShape(
+                                index = index,
+                                count = SessionTypeFilter.entries.size,
+                            ),
+                        ) {
+                            Text(
+                                text = stringResource(labelRes),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (state.availableTags.size >= 2 && state.selectedTypeFilter != SessionTypeFilter.DISCHARGE) {
             item(key = "tag_filters", contentType = "tag_filter_bar") {
                 Row(
                     modifier = Modifier
@@ -480,20 +513,18 @@ private fun HistorySessionList(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    FilterChip(
-                        selected = state.selectedTagFilter == null,
-                        onClick = { onEvent(HistoryEvent.SelectTagFilter(null)) },
-                        label = {
-                            Text(
-                                text = stringResource(R.string.history_filter_all),
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        },
-                    )
                     state.availableTags.forEach { tag ->
+                        val isSelected = state.selectedTagFilter == tag
                         FilterChip(
-                            selected = state.selectedTagFilter == tag,
+                            selected = isSelected,
                             onClick = { onEvent(HistoryEvent.SelectTagFilter(tag)) },
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_label),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            },
                             label = {
                                 Text(
                                     text = tag,
@@ -698,10 +729,15 @@ private fun SessionHistoryItem(
                             }
                         }
                     }
+                    val sourceOrTypeLabel = if (session.sessionType == SessionType.DISCHARGE) {
+                        stringResource(R.string.history_session_type_discharge)
+                    } else {
+                        plugSourceLabel(session.plugSource)
+                    }
                     Text(
                         text = stringResource(
                             R.string.format_two_part_bullet,
-                            plugSourceLabel(session.plugSource),
+                            sourceOrTypeLabel,
                             formatElapsed(liveElapsedSeconds),
                         ),
                         style = MaterialTheme.typography.bodySmall,
@@ -951,9 +987,11 @@ private fun ChargerLeaderboardBanner(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
-                    text = stringResource(R.string.history_leaderboard_title),
+                    text = stringResource(R.string.history_leaderboard_banner_title),
                     style = MaterialTheme.typography.titleSmall,
                     color = colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = pluralStringResource(
@@ -967,7 +1005,10 @@ private fun ChargerLeaderboardBanner(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Column(horizontalAlignment = Alignment.End) {
+            Column(
+                horizontalAlignment = Alignment.End,
+                modifier = Modifier.widthIn(max = 116.dp),
+            ) {
                 Text(
                     text = stringResource(R.string.history_avg_chip, topEntry.avgWatts),
                     style = mono.telemetryLabel,

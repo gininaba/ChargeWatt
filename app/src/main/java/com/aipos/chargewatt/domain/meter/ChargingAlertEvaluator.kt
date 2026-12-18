@@ -63,8 +63,8 @@ class ChargingAlertEvaluator {
         prefs: UserPreferences,
         tempCelsius: Double = 25.0,
     ): ChargingSpeedAlert? {
-        if (!prefs.speedAlertsEnabled || !isCharging || isFull) {
-            if (!isCharging || isFull) reset()
+        if (!isCharging || isFull || !prefs.hasAnyAlertEnabled) {
+            reset()
             return null
         }
 
@@ -110,6 +110,7 @@ class ChargingAlertEvaluator {
                 highTempSinceMs = null
             }
         } else if (!prefs.highTempAlertEnabled) {
+            highTempFired = false
             highTempSinceMs = null
         }
 
@@ -122,6 +123,13 @@ class ChargingAlertEvaluator {
                 targetLevelPct = chargeLimitPct,
                 timestampEpochMs = timestampEpochMs,
             )
+        }
+
+        if (!prefs.speedAlertsEnabled) {
+            belowSlowSinceMs = null
+            aboveTargetSinceMs = null
+            droppedSinceMs = null
+            return null
         }
 
         // 1. Target Fast-Charge Speed Reached (evaluated immediately with short 3s sustain)

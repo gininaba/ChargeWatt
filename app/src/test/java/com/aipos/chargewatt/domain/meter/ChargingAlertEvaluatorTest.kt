@@ -148,5 +148,59 @@ class ChargingAlertEvaluatorTest {
         val alert38 = evaluator.evaluate(t0 + 42_000L, true, false, 50, 25.0, 25.0, prefs38, tempCelsius = 38.6)
         assertTrue(alert38 is ChargingSpeedAlert.HighTemperatureWarning)
     }
+
+    @Test
+    fun highTempAlert_firesIndependentlyWhenSpeedAlertsDisabled() {
+        val evaluator = ChargingAlertEvaluator()
+        val t0 = 1_000_000L
+        val safetyOnlyPrefs = UserPreferences(
+            speedAlertsEnabled = false,
+            highTempAlertEnabled = true,
+            highTempThresholdCelsius = 38,
+        )
+
+        assertNull(evaluator.evaluate(t0, true, false, 50, 25.0, 25.0, safetyOnlyPrefs, tempCelsius = 38.5))
+        assertNull(evaluator.evaluate(t0 + 9_000L, true, false, 50, 25.0, 25.0, safetyOnlyPrefs, tempCelsius = 38.7))
+        val alert = evaluator.evaluate(t0 + 10_500L, true, false, 50, 25.0, 25.0, safetyOnlyPrefs, tempCelsius = 39.0)
+        assertTrue(alert is ChargingSpeedAlert.HighTemperatureWarning)
+    }
+
+    @Test
+    fun chargeLimitAlert_firesIndependentlyWhenSpeedAlertsDisabled() {
+        val evaluator = ChargingAlertEvaluator()
+        val t0 = 1_000_000L
+        val limitOnlyPrefs = UserPreferences(
+            speedAlertsEnabled = false,
+            highTempAlertEnabled = false,
+            chargeLimitTargetPct = 80,
+        )
+
+        assertNull(evaluator.evaluate(t0, true, false, 79, 25.0, 25.0, limitOnlyPrefs))
+        val alert = evaluator.evaluate(t0 + 1_000L, true, false, 80, 25.0, 25.0, limitOnlyPrefs)
+        assertTrue(alert is ChargingSpeedAlert.ChargeLimitReached)
+    }
+
+    @Test
+    fun speedAlerts_doNotFireWhenOnlyHighTempAlertEnabled() {
+        val evaluator = ChargingAlertEvaluator()
+        val t0 = 1_000_000L
+        val safetyOnlyPrefs = UserPreferences(
+            speedAlertsEnabled = false,
+            highTempAlertEnabled = true,
+            highTempThresholdCelsius = 40,
+            slowChargeThresholdWatts = 10,
+            targetSpeedThresholdWatts = 30,
+            speedDropAlertEnabled = true,
+        )
+
+        // Slow charging (4W < 10W) past warm-up + sustain must NOT fire while speedAlertsEnabled = false
+        assertNull(evaluator.evaluate(t0, true, false, 50, 4.0, 4.0, safetyOnlyPrefs, tempCelsius = 32.0))
+        assertNull(evaluator.evaluate(t0 + 16_000L, true, false, 50, 4.0, 4.0, safetyOnlyPrefs, tempCelsius = 32.0))
+        assertNull(evaluator.evaluate(t0 + 30_000L, true, false, 50, 4.0, 4.0, safetyOnlyPrefs, tempCelsius = 32.0))
+
+        // Target speed (35W >= 30W) must NOT fire either
+        assertNull(evaluator.evaluate(t0 + 31_000L, true, false, 50, 35.0, 35.0, safetyOnlyPrefs, tempCelsius = 32.0))
+        assertNull(evaluator.evaluate(t0 + 36_000L, true, false, 50, 35.0, 35.0, safetyOnlyPrefs, tempCelsius = 32.0))
+    }
 }
 

@@ -133,6 +133,9 @@ class MeterViewModel @Inject constructor(
                     RecordingEvent.AutoStoppedOnUnplug -> {
                         _effects.trySend(MeterEffect.ShowMessage(R.string.snackbar_recording_auto_stopped))
                     }
+                    RecordingEvent.AutoStoppedOnPlugIn -> {
+                        _effects.trySend(MeterEffect.ShowMessage(R.string.snackbar_recording_auto_stopped_plug_in))
+                    }
                     RecordingEvent.DiscardedShortSession -> {
                         _effects.trySend(MeterEffect.ShowMessage(R.string.snackbar_recording_discarded_short))
                     }

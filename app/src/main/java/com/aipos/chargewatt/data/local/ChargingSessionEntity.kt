@@ -20,5 +20,8 @@ data class ChargingSessionEntity(
     val isActive: Boolean = true,
     val chargerTag: String? = null,
     val notes: String? = null,
+    val sessionType: String = "CHARGING",
+    val accumulatedMah: Double = 0.0,
+    val deepSleepRatio: Double? = null,
 )
 

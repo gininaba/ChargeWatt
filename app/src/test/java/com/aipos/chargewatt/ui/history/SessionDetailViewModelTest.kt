@@ -10,9 +10,11 @@ import com.aipos.chargewatt.data.repository.RecordingEvent
 import com.aipos.chargewatt.data.repository.SessionRepository
 import com.aipos.chargewatt.domain.model.BackupImportResult
 import com.aipos.chargewatt.domain.model.BatteryChemistry
+import com.aipos.chargewatt.domain.model.CapacityWearSummary
 import com.aipos.chargewatt.domain.model.ChargingSessionSummary
 import com.aipos.chargewatt.domain.model.ChargingSpeedAlert
 import com.aipos.chargewatt.domain.model.CurrentUnitMode
+import com.aipos.chargewatt.domain.model.DrainMarker
 import com.aipos.chargewatt.domain.model.GaugeScale
 import com.aipos.chargewatt.domain.model.LifetimeStats
 import com.aipos.chargewatt.domain.model.LiveTelemetrySnapshot
@@ -158,6 +160,9 @@ private class DetailFakeSessionRepository(
 
     override fun observeLifetimeStats(): Flow<LifetimeStats> = sessions.map { LifetimeStats() }
 
+    override fun observeCapacityWearSummary(designCapacityMah: Int?): Flow<CapacityWearSummary> =
+        sessions.map { CapacityWearSummary() }
+
     override fun observeSessionDetail(sessionId: Long): Flow<SessionDetailData?> = sessions.map { list ->
         list.firstOrNull { it.id == sessionId }?.let { SessionDetailData(it, emptyList()) }
     }
@@ -197,6 +202,7 @@ private class DetailFakeMeterRepository : MeterRepository {
     override val recordingEvents: SharedFlow<RecordingEvent> = MutableSharedFlow<RecordingEvent>().asSharedFlow()
     override fun resetPeak() = Unit
     override fun dismissSpeedAlert() = Unit
+    override suspend fun resetDrainMarker() = Unit
     override suspend fun startRecording(): Long = 1L
     override suspend fun stopRecording(): Boolean = true
     override suspend fun stopRecordingIfSession(sessionId: Long): Boolean {
@@ -234,4 +240,6 @@ private class DetailFakePreferencesRepository : PreferencesRepository {
     override suspend fun setBatteryChemistry(chemistry: BatteryChemistry) = _prefs.update { it.copy(batteryChemistry = chemistry) }
     override suspend fun setDetectedInvertedPolarity(inverted: Boolean) = _prefs.update { it.copy(detectedInvertedPolarity = inverted) }
     override suspend fun setLastSeenWhatsNewId(releaseId: Int) = _prefs.update { it.copy(lastSeenWhatsNewId = releaseId) }
+    override suspend fun setSkipSplashAnimation(enabled: Boolean) = _prefs.update { it.copy(skipSplashAnimation = enabled) }
+    override suspend fun setDrainMarker(marker: DrainMarker) = _prefs.update { it.copy(drainMarker = marker) }
 }

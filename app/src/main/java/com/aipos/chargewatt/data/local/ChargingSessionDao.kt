@@ -31,6 +31,7 @@ interface ChargingSessionDao {
                MAX(peakWatts) AS highestPeakWatts,
                SUM(accumulatedWh) AS totalEnergyWh
         FROM charging_sessions
+        WHERE sessionType = 'CHARGING'
         """
     )
     fun observeLifetimeStats(): Flow<LifetimeAggregateRow>
@@ -62,6 +63,8 @@ interface ChargingSessionDao {
             avgWatts = :avgWatts,
             maxTempCelsius = :maxTempCelsius,
             accumulatedWh = :accumulatedWh,
+            accumulatedMah = :accumulatedMah,
+            deepSleepRatio = :deepSleepRatio,
             sampleCount = :sampleCount,
             isActive = :isActive
         WHERE id = :sessionId
@@ -77,6 +80,8 @@ interface ChargingSessionDao {
         accumulatedWh: Double,
         sampleCount: Int,
         isActive: Boolean,
+        accumulatedMah: Double = 0.0,
+        deepSleepRatio: Double? = null,
     )
 
     @Query("UPDATE charging_sessions SET chargerTag = :chargerTag, notes = :notes WHERE id = :sessionId")

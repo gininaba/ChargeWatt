@@ -140,7 +140,8 @@ class LocalSessionRepositoryTest {
         val summaryLines = SessionCsvFormatter.formatAllSessionsSummary(listOf(s1, s2)).trim().lines()
         assertEquals(3, summaryLines.size)
         assertEquals(SessionCsvFormatter.SUMMARY_HEADER, summaryLines[0])
-        assertTrue(summaryLines[1].contains("600,AC,Anker 65W,20,60,45.20,38.40,8.500,36.1,1,Desk"))
+        assertTrue(summaryLines[1].contains("CHARGING,"))
+        assertTrue(summaryLines[1].contains("600,AC,Anker 65W,20,60,45.20,38.40,8.500,0.0,,36.1,1,Desk"))
 
         val jsonText = SessionCsvFormatter.formatFullJsonArchive(
             sessions = listOf(s1, s2),
@@ -148,10 +149,42 @@ class LocalSessionRepositoryTest {
             exportedAtEpochMs = 1_700_020_000_000L,
         )
         val decoded = SessionCsvFormatter.parseFullJsonArchive(jsonText)
-        assertEquals(1, decoded.schemaVersion)
+        assertEquals(2, decoded.schemaVersion)
         assertEquals(2, decoded.sessionCount)
         assertEquals(1, decoded.sessions.first().samples.size)
         assertEquals("Anker 65W", decoded.sessions.first().chargerTag)
+    }
+
+    @Test
+    fun fullJsonArchive_v2PreservesDischargeTypeMahAndDeepSleep() {
+        val discharge = ChargingSessionEntity(
+            id = 5L,
+            startTimeEpochMs = 1_700_050_000_000L,
+            endTimeEpochMs = 1_700_053_600_000L,
+            startLevelPct = 80,
+            endLevelPct = 72,
+            peakWatts = 4.5,
+            avgWatts = 2.1,
+            maxTempCelsius = 31.2,
+            accumulatedWh = 1.6,
+            plugSourceName = "UNPLUGGED",
+            sampleCount = 0,
+            isActive = false,
+            sessionType = "DISCHARGE",
+            accumulatedMah = 410.5,
+            deepSleepRatio = 0.84,
+        )
+        val json = SessionCsvFormatter.formatFullJsonArchive(
+            sessions = listOf(discharge),
+            samplesBySession = emptyMap(),
+            exportedAtEpochMs = 1_700_060_000_000L,
+        )
+        val decoded = SessionCsvFormatter.parseFullJsonArchive(json)
+        assertEquals(2, decoded.schemaVersion)
+        val restored = decoded.sessions.single()
+        assertEquals("DISCHARGE", restored.sessionType)
+        assertEquals(410.5, restored.accumulatedMah, 0.01)
+        assertEquals(0.84, restored.deepSleepRatio!!, 0.001)
     }
 
     @Test

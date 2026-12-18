@@ -8,6 +8,7 @@ import com.aipos.chargewatt.data.repository.RecordingEvent
 import com.aipos.chargewatt.domain.model.BatteryChemistry
 import com.aipos.chargewatt.domain.model.ChargingSpeedAlert
 import com.aipos.chargewatt.domain.model.CurrentUnitMode
+import com.aipos.chargewatt.domain.model.DrainMarker
 import com.aipos.chargewatt.domain.model.GaugeScale
 import com.aipos.chargewatt.domain.model.LiveTelemetrySnapshot
 import com.aipos.chargewatt.domain.model.TemperatureUnit
@@ -188,6 +189,8 @@ private class FakeMeterRepository(
         _activeSpeedAlert.value = null
     }
 
+    override suspend fun resetDrainMarker() = Unit
+
     override suspend fun startRecording(): Long {
         setRecording(true)
         return 1L
@@ -241,5 +244,7 @@ private class FakePreferencesRepository : PreferencesRepository {
     override suspend fun setBatteryChemistry(chemistry: BatteryChemistry) = _prefs.update { it.copy(batteryChemistry = chemistry) }
     override suspend fun setDetectedInvertedPolarity(inverted: Boolean) = _prefs.update { it.copy(detectedInvertedPolarity = inverted) }
     override suspend fun setLastSeenWhatsNewId(releaseId: Int) = _prefs.update { it.copy(lastSeenWhatsNewId = releaseId) }
+    override suspend fun setSkipSplashAnimation(enabled: Boolean) = _prefs.update { it.copy(skipSplashAnimation = enabled) }
+    override suspend fun setDrainMarker(marker: DrainMarker) = _prefs.update { it.copy(drainMarker = marker) }
 }
 

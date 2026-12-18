@@ -9,6 +9,9 @@ import kotlinx.serialization.Serializable
 data object MeterRoute
 
 @Serializable
+data object DrainRoute
+
+@Serializable
 data object HistoryRoute
 
 @Serializable
@@ -37,6 +40,12 @@ enum class TopLevelDestination(
         labelRes = R.string.nav_meter,
         outlinedIconRes = R.drawable.ic_speed_outlined,
         filledIconRes = R.drawable.ic_speed_filled,
+    ),
+    DRAIN(
+        route = DrainRoute,
+        labelRes = R.string.nav_drain,
+        outlinedIconRes = R.drawable.ic_drain_outlined,
+        filledIconRes = R.drawable.ic_drain_filled,
     ),
     HISTORY(
         route = HistoryRoute,

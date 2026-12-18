@@ -17,6 +17,7 @@ import com.aipos.chargewatt.R
 import com.aipos.chargewatt.data.repository.MeterRepository
 import com.aipos.chargewatt.data.repository.RecordingEvent
 import com.aipos.chargewatt.domain.model.LiveTelemetrySnapshot
+import com.aipos.chargewatt.domain.model.SessionType
 import com.aipos.chargewatt.ui.widget.ChargeWattGlanceWidget
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Job
@@ -96,6 +97,7 @@ class ChargingSessionService : LifecycleService() {
                 meterRepository.recordingEvents.collect { event ->
                     when (event) {
                         RecordingEvent.AutoStoppedOnUnplug,
+                        RecordingEvent.AutoStoppedOnPlugIn,
                         RecordingEvent.StoppedForDeletion,
                         RecordingEvent.DiscardedShortSession -> {
                             telemetryJob?.cancel()
@@ -174,9 +176,15 @@ class ChargingSessionService : LifecycleService() {
             snapshot.sessionEnergyWh,
         )
 
+        val titleRes = if (snapshot.activeSessionType == SessionType.DISCHARGE) {
+            R.string.notification_title_recording_discharge
+        } else {
+            R.string.notification_title_recording
+        }
+
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_bolt)
-            .setContentTitle(getString(R.string.notification_title_recording))
+            .setContentTitle(getString(titleRes))
             .setContentText(contentText)
             .setContentIntent(openAppIntent)
             .setOngoing(true)

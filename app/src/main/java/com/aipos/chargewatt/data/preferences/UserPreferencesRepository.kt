@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.aipos.chargewatt.domain.model.BatteryChemistry
 import com.aipos.chargewatt.domain.model.CurrentUnitMode
+import com.aipos.chargewatt.domain.model.DrainMarker
 import com.aipos.chargewatt.domain.model.GaugeScale
 import com.aipos.chargewatt.domain.model.TemperatureUnit
 import com.aipos.chargewatt.domain.model.ThemeMode
@@ -48,11 +49,14 @@ interface PreferencesRepository {
     suspend fun setBatteryChemistry(chemistry: BatteryChemistry)
     suspend fun setDetectedInvertedPolarity(inverted: Boolean)
     suspend fun setLastSeenWhatsNewId(releaseId: Int)
+    suspend fun setSkipSplashAnimation(enabled: Boolean)
+    suspend fun setDrainMarker(marker: DrainMarker)
 }
 
 @Singleton
 class UserPreferencesRepository @Inject constructor(
     private val dataStore: DataStore<Preferences>,
+    private val startupPrefs: StartupPrefs,
 ) : PreferencesRepository {
 
     private object Keys {
@@ -81,6 +85,12 @@ class UserPreferencesRepository @Inject constructor(
         val BATTERY_CHEMISTRY = stringPreferencesKey("battery_chemistry")
         val DETECTED_INVERTED_POLARITY = booleanPreferencesKey("detected_inverted_polarity")
         val LAST_SEEN_WHATS_NEW_ID = intPreferencesKey("last_seen_whats_new_id")
+        val SKIP_SPLASH_ANIMATION = booleanPreferencesKey("skip_splash_animation")
+        val DRAIN_MARKER_WALL_MS = longPreferencesKey("drain_marker_wall_ms")
+        val DRAIN_MARKER_ELAPSED_MS = longPreferencesKey("drain_marker_elapsed_ms")
+        val DRAIN_MARKER_UPTIME_MS = longPreferencesKey("drain_marker_uptime_ms")
+        val DRAIN_MARKER_LEVEL_PCT = intPreferencesKey("drain_marker_level_pct")
+        val DRAIN_MARKER_CHARGE_UAH = longPreferencesKey("drain_marker_charge_uah")
     }
 
     override val preferences: Flow<UserPreferences> = dataStore.data
@@ -88,11 +98,21 @@ class UserPreferencesRepository @Inject constructor(
             if (cause is IOException) emit(emptyPreferences()) else throw cause
         }
         .map { prefs ->
+            val themeMode = prefs[Keys.THEME_MODE]
+                ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
+                ?: ThemeMode.SYSTEM
+            val useDynamicColor = prefs[Keys.USE_DYNAMIC_COLOR] ?: true
+            val speedAlertsEnabled = prefs[Keys.SPEED_ALERTS_ENABLED] ?: false
+            val highTempAlertEnabled = prefs[Keys.HIGH_TEMP_ALERT_ENABLED] ?: speedAlertsEnabled
+            val skipSplashAnimation = prefs[Keys.SKIP_SPLASH_ANIMATION] ?: false
+            startupPrefs.syncFromDataStore(
+                themeMode = themeMode,
+                useDynamicColor = useDynamicColor,
+                skipSplashAnimation = skipSplashAnimation,
+            )
             UserPreferences(
-                themeMode = prefs[Keys.THEME_MODE]
-                    ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
-                    ?: ThemeMode.SYSTEM,
-                useDynamicColor = prefs[Keys.USE_DYNAMIC_COLOR] ?: true,
+                themeMode = themeMode,
+                useDynamicColor = useDynamicColor,
                 temperatureUnit = prefs[Keys.TEMP_UNIT]
                     ?.let { runCatching { TemperatureUnit.valueOf(it) }.getOrNull() }
                     ?: TemperatureUnit.CELSIUS,
@@ -108,13 +128,13 @@ class UserPreferencesRepository @Inject constructor(
                 autoStartOnPlugIn = prefs[Keys.AUTO_START_ON_PLUG_IN] ?: false,
                 discardShortSessions = prefs[Keys.DISCARD_SHORT_SESSIONS] ?: true,
                 designCapacityMah = prefs[Keys.DESIGN_CAPACITY_MAH],
-                speedAlertsEnabled = prefs[Keys.SPEED_ALERTS_ENABLED] ?: false,
+                speedAlertsEnabled = speedAlertsEnabled,
                 slowChargeThresholdWatts = prefs[Keys.SLOW_CHARGE_THRESHOLD_WATTS] ?: 10,
                 targetSpeedThresholdWatts = prefs[Keys.TARGET_SPEED_THRESHOLD_WATTS]?.takeIf { it > 0 }
                     ?: if (prefs.contains(Keys.TARGET_SPEED_THRESHOLD_WATTS)) null else 30,
                 speedDropAlertEnabled = prefs[Keys.SPEED_DROP_ALERT_ENABLED] ?: true,
                 chargeLimitTargetPct = prefs[Keys.CHARGE_LIMIT_TARGET_PCT]?.takeIf { it in 50..99 },
-                highTempAlertEnabled = prefs[Keys.HIGH_TEMP_ALERT_ENABLED] ?: true,
+                highTempAlertEnabled = highTempAlertEnabled,
                 highTempThresholdCelsius = (prefs[Keys.HIGH_TEMP_THRESHOLD_CELSIUS] ?: 40).coerceIn(35, 45),
                 highPrioritySafetyAlerts = prefs[Keys.HIGH_PRIORITY_SAFETY_ALERTS] ?: false,
                 automationBroadcastEnabled = prefs[Keys.AUTOMATION_BROADCAST_ENABLED] ?: false,
@@ -123,14 +143,34 @@ class UserPreferencesRepository @Inject constructor(
                     ?: BatteryChemistry.AUTO,
                 detectedInvertedPolarity = prefs[Keys.DETECTED_INVERTED_POLARITY],
                 lastSeenWhatsNewId = prefs[Keys.LAST_SEEN_WHATS_NEW_ID] ?: 0,
+                skipSplashAnimation = skipSplashAnimation,
+                drainMarker = run {
+                    val wallMs = prefs[Keys.DRAIN_MARKER_WALL_MS]
+                    val elapsedMs = prefs[Keys.DRAIN_MARKER_ELAPSED_MS]
+                    val uptimeMs = prefs[Keys.DRAIN_MARKER_UPTIME_MS]
+                    val level = prefs[Keys.DRAIN_MARKER_LEVEL_PCT]
+                    if (wallMs != null && elapsedMs != null && uptimeMs != null && level != null) {
+                        DrainMarker(
+                            timestampEpochMs = wallMs,
+                            elapsedRealtimeMs = elapsedMs,
+                            uptimeMs = uptimeMs,
+                            batteryLevelPct = level,
+                            chargeCounterUah = prefs[Keys.DRAIN_MARKER_CHARGE_UAH]?.takeIf { it > 0L },
+                        )
+                    } else {
+                        null
+                    }
+                },
             )
         }
 
     override suspend fun setThemeMode(mode: ThemeMode) {
+        startupPrefs.setThemeMode(mode)
         dataStore.edit { it[Keys.THEME_MODE] = mode.name }
     }
 
     override suspend fun setUseDynamicColor(enabled: Boolean) {
+        startupPrefs.setUseDynamicColor(enabled)
         dataStore.edit { it[Keys.USE_DYNAMIC_COLOR] = enabled }
     }
 
@@ -185,7 +225,12 @@ class UserPreferencesRepository @Inject constructor(
     }
 
     override suspend fun setSpeedAlertsEnabled(enabled: Boolean) {
-        dataStore.edit { it[Keys.SPEED_ALERTS_ENABLED] = enabled }
+        dataStore.edit { prefs ->
+            if (!prefs.contains(Keys.HIGH_TEMP_ALERT_ENABLED)) {
+                prefs[Keys.HIGH_TEMP_ALERT_ENABLED] = prefs[Keys.SPEED_ALERTS_ENABLED] ?: false
+            }
+            prefs[Keys.SPEED_ALERTS_ENABLED] = enabled
+        }
     }
 
     override suspend fun setSlowChargeThresholdWatts(watts: Int) {
@@ -234,6 +279,25 @@ class UserPreferencesRepository @Inject constructor(
 
     override suspend fun setLastSeenWhatsNewId(releaseId: Int) {
         dataStore.edit { it[Keys.LAST_SEEN_WHATS_NEW_ID] = releaseId }
+    }
+
+    override suspend fun setSkipSplashAnimation(enabled: Boolean) {
+        startupPrefs.setSkipSplashAnimation(enabled)
+        dataStore.edit { it[Keys.SKIP_SPLASH_ANIMATION] = enabled }
+    }
+
+    override suspend fun setDrainMarker(marker: DrainMarker) {
+        dataStore.edit { prefs ->
+            prefs[Keys.DRAIN_MARKER_WALL_MS] = marker.timestampEpochMs
+            prefs[Keys.DRAIN_MARKER_ELAPSED_MS] = marker.elapsedRealtimeMs
+            prefs[Keys.DRAIN_MARKER_UPTIME_MS] = marker.uptimeMs
+            prefs[Keys.DRAIN_MARKER_LEVEL_PCT] = marker.batteryLevelPct
+            if (marker.chargeCounterUah != null && marker.chargeCounterUah > 0L) {
+                prefs[Keys.DRAIN_MARKER_CHARGE_UAH] = marker.chargeCounterUah
+            } else {
+                prefs.remove(Keys.DRAIN_MARKER_CHARGE_UAH)
+            }
+        }
     }
 }
 

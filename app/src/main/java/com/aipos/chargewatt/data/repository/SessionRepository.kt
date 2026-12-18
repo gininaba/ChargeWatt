@@ -6,16 +6,21 @@ import androidx.core.content.FileProvider
 import com.aipos.chargewatt.data.local.ChargingSessionDao
 import com.aipos.chargewatt.data.local.ChargingSessionEntity
 import com.aipos.chargewatt.data.local.TelemetrySampleEntity
+import com.aipos.chargewatt.domain.meter.PowerCalculator
 import com.aipos.chargewatt.domain.model.BackupImportResult
+import com.aipos.chargewatt.domain.model.CapacityWearSummary
 import com.aipos.chargewatt.domain.model.ChargingSessionSummary
 import com.aipos.chargewatt.domain.model.LifetimeStats
 import com.aipos.chargewatt.domain.model.PlugSource
 import com.aipos.chargewatt.domain.model.SessionDetailData
+import com.aipos.chargewatt.domain.model.SessionType
 import com.aipos.chargewatt.domain.model.TelemetryPoint
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -25,6 +30,7 @@ import javax.inject.Singleton
 interface SessionRepository {
     fun observeSessions(): Flow<List<ChargingSessionSummary>>
     fun observeLifetimeStats(): Flow<LifetimeStats>
+    fun observeCapacityWearSummary(designCapacityMah: Int?): Flow<CapacityWearSummary>
     fun observeSessionDetail(sessionId: Long): Flow<SessionDetailData?>
     fun observeRecentChargerTags(): Flow<List<String>>
     suspend fun updateSessionMetadata(sessionId: Long, chargerTag: String?, notes: String?)
@@ -52,6 +58,32 @@ class LocalSessionRepository @Inject constructor(
                 totalEnergyWh = row.totalEnergyWh ?: 0.0,
             )
         }
+
+    override fun observeCapacityWearSummary(designCapacityMah: Int?): Flow<CapacityWearSummary> =
+        dao.observeAllSessions()
+            .map { entities ->
+                entities
+                    .asSequence()
+                    .filter { !it.isActive && it.sessionType == SessionType.CHARGING.name }
+                    .filter { (it.endLevelPct - it.startLevelPct) >= 20 }
+                    .map { it.toSummary() }
+                    .toList()
+            }
+            .distinctUntilChanged()
+            .map { qualifying ->
+                val samplesBySession = withContext(Dispatchers.IO) {
+                    qualifying
+                        .filter { it.accumulatedMah <= 0.0 }
+                        .associate { session ->
+                            session.id to dao.getSamplesForSession(session.id).map { it.toPoint() }
+                        }
+                }
+                PowerCalculator.computeCapacityWearSummary(
+                    sessions = qualifying,
+                    samplesBySessionId = samplesBySession,
+                    designCapacityMah = designCapacityMah,
+                )
+            }
 
     override fun observeSessionDetail(sessionId: Long): Flow<SessionDetailData?> =
         combine(
@@ -103,7 +135,7 @@ class LocalSessionRepository @Inject constructor(
                     "${context.packageName}.fileprovider",
                     file,
                 )
-            }
+            }.onFailure { if (it is CancellationException) throw it }
         }
 
     override suspend fun exportAllSessionsSummaryCsvUri(): Result<Uri> =
@@ -119,7 +151,7 @@ class LocalSessionRepository @Inject constructor(
                     "${context.packageName}.fileprovider",
                     file,
                 )
-            }
+            }.onFailure { if (it is CancellationException) throw it }
         }
 
     override suspend fun exportFullJsonBackupUri(): Result<Uri> =
@@ -141,7 +173,7 @@ class LocalSessionRepository @Inject constructor(
                     "${context.packageName}.fileprovider",
                     file,
                 )
-            }
+            }.onFailure { if (it is CancellationException) throw it }
         }
 
     override suspend fun importFullJsonBackup(uri: Uri): Result<BackupImportResult> =
@@ -151,7 +183,7 @@ class LocalSessionRepository @Inject constructor(
                     stream.bufferedReader(Charsets.UTF_8).readText()
                 } ?: error("Unable to read selected backup file")
                 importFullJsonArchiveText(jsonText)
-            }
+            }.onFailure { if (it is CancellationException) throw it }
         }
 
     internal suspend fun importFullJsonArchiveText(jsonText: String): BackupImportResult {
@@ -172,9 +204,36 @@ class LocalSessionRepository @Inject constructor(
             }
             val cleanPlug = runCatching { PlugSource.valueOf(dto.plugSource).name }
                 .getOrDefault(PlugSource.AC.name)
+            val cleanType = runCatching { SessionType.valueOf(dto.sessionType).name }
+                .getOrDefault(
+                    if (cleanPlug == PlugSource.UNPLUGGED.name && dto.endLevelPct < dto.startLevelPct) {
+                        SessionType.DISCHARGE.name
+                    } else {
+                        SessionType.CHARGING.name
+                    }
+                )
             val resolvedEndMs = dto.endTimeEpochMs
                 ?: dto.samples.lastOrNull()?.timestampEpochMs
                 ?: dto.startTimeEpochMs
+            val cleanMah = dto.accumulatedMah.takeIf { it.isFinite() && it > 0.0 }
+                ?: if (dto.samples.size >= 2) {
+                    PowerCalculator.integrateSamplesMah(
+                        samples = dto.samples.map { s ->
+                            TelemetryPoint(
+                                timestampEpochMs = s.timestampEpochMs,
+                                watts = s.watts,
+                                voltageVolts = s.voltageVolts,
+                                currentMa = s.currentMa,
+                                tempCelsius = s.tempCelsius,
+                                levelPct = s.levelPct,
+                            )
+                        },
+                        chargingOnly = cleanType == SessionType.CHARGING.name,
+                    )
+                } else {
+                    0.0
+                }
+            val cleanDeepSleep = dto.deepSleepRatio?.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0)
             val insertedId = dao.insertSession(
                 ChargingSessionEntity(
                     id = 0L,
@@ -191,6 +250,9 @@ class LocalSessionRepository @Inject constructor(
                     isActive = false,
                     chargerTag = dto.chargerTag?.trim()?.takeIf { it.isNotEmpty() },
                     notes = dto.notes?.trim()?.takeIf { it.isNotEmpty() },
+                    sessionType = cleanType,
+                    accumulatedMah = cleanMah,
+                    deepSleepRatio = cleanDeepSleep,
                 )
             )
             if (dto.samples.isNotEmpty()) {
@@ -230,6 +292,9 @@ internal fun ChargingSessionEntity.toSummary(): ChargingSessionSummary = Chargin
     isActive = isActive,
     chargerTag = chargerTag,
     notes = notes,
+    sessionType = runCatching { SessionType.valueOf(sessionType) }.getOrDefault(SessionType.CHARGING),
+    accumulatedMah = accumulatedMah,
+    deepSleepRatio = deepSleepRatio,
 )
 
 internal fun TelemetrySampleEntity.toPoint(): TelemetryPoint = TelemetryPoint(

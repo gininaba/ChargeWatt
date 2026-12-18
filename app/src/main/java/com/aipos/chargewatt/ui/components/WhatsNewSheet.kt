@@ -61,43 +61,43 @@ object WhatsNewCatalog {
      * Increment this monotonically whenever shipping a release with new highlights
      * so returning users see the What's New sheet once.
      */
-    const val CURRENT_RELEASE_ID = 2
+    const val CURRENT_RELEASE_ID = 3
 
     val items: List<WhatsNewItem> = listOf(
         WhatsNewItem(
-            iconRes = R.drawable.ic_stop,
-            titleRes = R.string.whats_new_item_autostop_title,
-            descriptionRes = R.string.whats_new_item_autostop_desc,
+            iconRes = R.drawable.ic_drain_filled,
+            titleRes = R.string.whats_new_item_drain_title,
+            descriptionRes = R.string.whats_new_item_drain_desc,
+            tone = WhatsNewTone.PRIMARY,
+        ),
+        WhatsNewItem(
+            iconRes = R.drawable.ic_pip_overlay,
+            titleRes = R.string.whats_new_item_overlay_title,
+            descriptionRes = R.string.whats_new_item_overlay_desc,
             tone = WhatsNewTone.TERTIARY,
         ),
         WhatsNewItem(
-            iconRes = R.drawable.ic_thermostat,
-            titleRes = R.string.whats_new_item_thermal_title,
-            descriptionRes = R.string.whats_new_item_thermal_desc,
-            tone = WhatsNewTone.ERROR,
-        ),
-        WhatsNewItem(
             iconRes = R.drawable.ic_battery_saver_filled,
-            titleRes = R.string.whats_new_item_sic_title,
-            descriptionRes = R.string.whats_new_item_sic_desc,
+            titleRes = R.string.whats_new_item_wear_title,
+            descriptionRes = R.string.whats_new_item_wear_desc,
             tone = WhatsNewTone.PRIMARY,
         ),
         WhatsNewItem(
-            iconRes = R.drawable.ic_electric_bolt,
-            titleRes = R.string.whats_new_item_history_title,
-            descriptionRes = R.string.whats_new_item_history_desc,
+            iconRes = R.drawable.ic_history_filled,
+            titleRes = R.string.whats_new_item_discharge_title,
+            descriptionRes = R.string.whats_new_item_discharge_desc,
             tone = WhatsNewTone.SECONDARY,
         ),
         WhatsNewItem(
-            iconRes = R.drawable.ic_speed_filled,
-            titleRes = R.string.whats_new_item_chart_title,
-            descriptionRes = R.string.whats_new_item_chart_desc,
-            tone = WhatsNewTone.PRIMARY,
+            iconRes = R.drawable.ic_thermostat,
+            titleRes = R.string.whats_new_item_safety_decoupled_title,
+            descriptionRes = R.string.whats_new_item_safety_decoupled_desc,
+            tone = WhatsNewTone.ERROR,
         ),
         WhatsNewItem(
             iconRes = R.drawable.ic_bolt,
-            titleRes = R.string.whats_new_item_motion_title,
-            descriptionRes = R.string.whats_new_item_motion_desc,
+            titleRes = R.string.whats_new_item_fast_launch_title,
+            descriptionRes = R.string.whats_new_item_fast_launch_desc,
             tone = WhatsNewTone.SECONDARY,
         ),
     )

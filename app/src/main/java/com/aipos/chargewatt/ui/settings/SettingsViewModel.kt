@@ -28,6 +28,7 @@ data class SettingsUiState(
 sealed interface SettingsEvent {
     data class SetThemeMode(val mode: ThemeMode) : SettingsEvent
     data class SetDynamicColor(val enabled: Boolean) : SettingsEvent
+    data class SetSkipSplashAnimation(val enabled: Boolean) : SettingsEvent
     data class SetTemperatureUnit(val unit: TemperatureUnit) : SettingsEvent
     data class SetDefaultScale(val scale: GaugeScale) : SettingsEvent
     data class SetAutoScale(val enabled: Boolean) : SettingsEvent
@@ -78,6 +79,9 @@ class SettingsViewModel @Inject constructor(
             }
             is SettingsEvent.SetDynamicColor -> launchUpdate {
                 preferencesRepository.setUseDynamicColor(event.enabled)
+            }
+            is SettingsEvent.SetSkipSplashAnimation -> launchUpdate {
+                preferencesRepository.setSkipSplashAnimation(event.enabled)
             }
             is SettingsEvent.SetTemperatureUnit -> launchUpdate {
                 preferencesRepository.setTemperatureUnit(event.unit)

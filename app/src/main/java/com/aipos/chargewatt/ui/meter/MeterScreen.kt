@@ -2,8 +2,10 @@ package com.aipos.chargewatt.ui.meter
 
 import android.Manifest
 import android.animation.ValueAnimator
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -58,6 +60,10 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,7 +81,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aipos.chargewatt.R
 import com.aipos.chargewatt.domain.meter.PowerCalculator
@@ -88,11 +97,13 @@ import com.aipos.chargewatt.domain.model.TemperatureUnit
 import com.aipos.chargewatt.domain.model.ThermalZone
 import com.aipos.chargewatt.domain.model.VoltageOrigin
 import com.aipos.chargewatt.service.ChargingSessionService
+import com.aipos.chargewatt.service.FloatingMeterOverlayService
 import com.aipos.chargewatt.ui.meter.components.AnalogWattageGauge
 import com.aipos.chargewatt.ui.meter.components.CurrentDetailSheet
 import com.aipos.chargewatt.ui.meter.components.ThermalDetailSheet
 import com.aipos.chargewatt.ui.meter.components.rememberSignedMa
 import com.aipos.chargewatt.ui.theme.ChargeWattThemeExtras
+import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -105,13 +116,25 @@ fun MeterRoute(
     viewModel: MeterViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val isOverlayRunning by FloatingMeterOverlayService.isRunning.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    var pendingStartOverlay by rememberSaveable { mutableStateOf(false) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) {
         ChargingSessionService.start(context)
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (pendingStartOverlay) {
+            pendingStartOverlay = false
+            if (Settings.canDrawOverlays(context)) {
+                FloatingMeterOverlayService.start(context)
+            }
+        }
     }
 
     LaunchedEffect(viewModel) {
@@ -142,6 +165,28 @@ fun MeterRoute(
     MeterScreen(
         state = state,
         isWideScreen = isWideScreen,
+        isOverlayRunning = isOverlayRunning,
+        onToggleOverlay = {
+            if (isOverlayRunning) {
+                FloatingMeterOverlayService.stop(context)
+            } else if (Settings.canDrawOverlays(context)) {
+                FloatingMeterOverlayService.start(context)
+            } else {
+                pendingStartOverlay = true
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        resources.getString(R.string.overlay_permission_prompt)
+                    )
+                }
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    "package:${context.packageName}".toUri(),
+                ).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                runCatching { context.startActivity(intent) }
+            }
+        },
         onEvent = viewModel::onEvent,
         modifier = modifier,
     )
@@ -152,6 +197,8 @@ fun MeterRoute(
 fun MeterScreen(
     state: MeterUiState,
     isWideScreen: Boolean,
+    isOverlayRunning: Boolean,
+    onToggleOverlay: () -> Unit,
     onEvent: (MeterEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -181,9 +228,18 @@ fun MeterScreen(
                 }
             },
             actions = {
+                IconButton(onClick = onToggleOverlay) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_pip_overlay),
+                        contentDescription = stringResource(
+                            if (isOverlayRunning) R.string.overlay_stop_desc else R.string.overlay_start_desc
+                        ),
+                        tint = if (isOverlayRunning) colorScheme.primary else colorScheme.onSurfaceVariant,
+                    )
+                }
                 MeterStatusPill(
                     telemetry = telemetry,
-                    modifier = Modifier.padding(end = 16.dp),
+                    modifier = Modifier.padding(end = 12.dp),
                 )
             },
             colors = TopAppBarDefaults.topAppBarColors(
