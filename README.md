@@ -24,6 +24,7 @@
 <p align="center">
   <a href="#features">Features</a> ·
   <a href="#quick-start">Quick Start</a> ·
+  <a href="#apk-signature-verification">Verify APK</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#documentation">Documentation</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
@@ -82,6 +83,31 @@ adb shell am start -n com.aipos.chargewatt/.MainActivity
 ```
 
 > **Tip for 65W–120W phones (OnePlus, Xiaomi, Oppo, Realme):** If your phone uses a series dual-cell battery pack and reports half the expected wattage, open **Settings > Calibration & Hardware** and enable **Dual-Cell Series Battery (2×)**.
+
+---
+
+## APK Signature Verification
+
+Official **GitHub Releases** and **Obtainium** APKs are signed with my release key (`CN=Gin Inaba, OU=AIPOS, O=AIPOS`) using **APK Signature Scheme v2/v3**.
+
+### AppVerifier / Obtainium Format
+
+Copy and paste directly into **[AppVerifier](https://github.com/soupslurpr/AppVerifier)** (or Obtainium's signature check):
+
+```text
+com.aipos.chargewatt
+BF:FD:34:C5:4D:79:5E:46:C9:F1:38:B7:FC:E3:48:5E:1E:D2:3D:C2:1D:D8:3C:F6:0C:25:56:DA:1F:81:89:FA
+```
+
+### Verify Locally with `apksigner`
+
+```bash
+apksigner verify --print-certs app-release.apk
+```
+
+- **SHA-256:** `bffd34c54d795e46c9f138b7fce3485e1ed23dc21dd83cf60c2556da1f8189fa`
+
+> **Note on F-Droid builds:** APKs installed from F-Droid are built from source on F-Droid's servers and signed with F-Droid's own per-app signing key, so F-Droid installs will have a different fingerprint (listed on the F-Droid package page).
 
 ---
 

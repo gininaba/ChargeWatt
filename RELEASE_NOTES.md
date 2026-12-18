@@ -25,10 +25,16 @@ Major diagnostic and usability update for **電荷Watt (ChargeWatt)** — adding
 ## Installation & APK Verification
 
 1. Download `app-release.apk` (Android 9.0 / API 28 or newer).
-2. *(Optional)* Verify the APK signing certificate before installing:
-   - **Signing Scheme**: APK Signature Scheme v3 (2048-bit RSA)
-   - **Certificate SHA-256**: `bffd34c54d795e46c9f138b7fce3485e1ed23dc21dd83cf60c2556da1f8189fa`
-   - **F-Droid Clean**: Built with `dependenciesInfo { includeInApk = false }` (zero Google `DependencyInfoBlock`, zero proprietary libraries, zero `INTERNET` permission, no `QUERY_ALL_PACKAGES`).
+2. *(Optional)* Verify the APK signing certificate using **[AppVerifier](https://github.com/soupslurpr/AppVerifier)** (copy-paste format):
+   ```text
+   com.aipos.chargewatt
+   BF:FD:34:C5:4D:79:5E:46:C9:F1:38:B7:FC:E3:48:5E:1E:D2:3D:C2:1D:D8:3C:F6:0C:25:56:DA:1F:81:89:FA
+   ```
+   Or locally with `apksigner verify --print-certs app-release.apk`:
+   - **Signer:** `CN=Gin Inaba, OU=AIPOS, O=AIPOS` (APK Signature Scheme v2/v3)
+   - **SHA-256:** `bffd34c54d795e46c9f138b7fce3485e1ed23dc21dd83cf60c2556da1f8189fa`
+   - **Note on F-Droid builds:** F-Droid builds APKs from source and signs them with F-Droid's own per-app signing key, so F-Droid installs will show a different fingerprint (listed on the F-Droid package page).
+   - **F-Droid Clean:** Built with `dependenciesInfo { includeInApk = false }` (zero Google `DependencyInfoBlock`, zero proprietary libraries, zero `INTERNET` permission, no `QUERY_ALL_PACKAGES`).
 
 ---
 
