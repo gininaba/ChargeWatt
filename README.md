@@ -13,6 +13,7 @@
 </p>
 
 <p align="center">
+  <a href="https://f-droid.org/packages/com.aipos.chargewatt/"><img src="https://img.shields.io/badge/F--Droid-com.aipos.chargewatt-1976D2?style=flat-square&logo=f-droid&logoColor=white" alt="Get it on F-Droid" /></a>
   <img src="https://img.shields.io/badge/Android-API%2028--37-2456C6?style=flat-square" alt="Android API 28-37" />
   <img src="https://img.shields.io/badge/Kotlin-2.2.10-3E5C9A?style=flat-square" alt="Kotlin 2.2.10" />
   <img src="https://img.shields.io/badge/Jetpack%20Compose-Material%203-1D46A8?style=flat-square" alt="Jetpack Compose Material 3" />
@@ -22,6 +23,7 @@
 </p>
 
 <p align="center">
+  <a href="#download">Download</a> ·
   <a href="#features">Features</a> ·
   <a href="#quick-start">Quick Start</a> ·
   <a href="#apk-signature-verification">Verify APK</a> ·
@@ -37,6 +39,19 @@
 **電荷Watt** reads live hardware telemetry from Android's `BatteryManager` and `ACTION_BATTERY_CHANGED` broadcasts, normalizes OEM current sensor quirks (`µA`/`mA`, inverted polarity, single vs. series dual-cell packs), and plots real-time charging power on a custom Compose `Canvas` galvanometer gauge.
 
 You can lock your screen while recording a charging session, export time-series logs as CSV, inspect battery health diagnostics, and trigger charging speed alerts when a faulty cable or thermal throttle slows charging down.
+
+---
+
+## Download
+
+<p>
+  <a href="https://f-droid.org/packages/com.aipos.chargewatt/">
+    <img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png" alt="Get it on F-Droid" height="75" />
+  </a>
+</p>
+
+- **F-Droid (Reproducible Builds):** [f-droid.org/packages/com.aipos.chargewatt](https://f-droid.org/packages/com.aipos.chargewatt/)
+- **GitHub Releases / Obtainium:** [Latest Release APK](https://github.com/gininaba/ChargeWatt/releases/latest)
 
 ---
 
@@ -88,7 +103,7 @@ adb shell am start -n com.aipos.chargewatt/.MainActivity
 
 ## APK Signature Verification
 
-Official **GitHub Releases** and **Obtainium** APKs are signed with my release key (`CN=Gin Inaba, OU=AIPOS, O=AIPOS`) using **APK Signature Scheme v2/v3**.
+Official **F-Droid (Reproducible Builds)**, **GitHub Releases**, and **Obtainium** APKs are all signed with the same release key (`CN=Gin Inaba, OU=AIPOS, O=AIPOS`) using **APK Signature Scheme v2/v3**.
 
 ### AppVerifier / Obtainium Format
 
@@ -107,7 +122,7 @@ apksigner verify --print-certs app-release.apk
 
 - **SHA-256:** `bffd34c54d795e46c9f138b7fce3485e1ed23dc21dd83cf60c2556da1f8189fa`
 
-> **Note on F-Droid builds:** APKs installed from F-Droid are built from source on F-Droid's servers and signed with F-Droid's own per-app signing key, so F-Droid installs will have a different fingerprint (listed on the F-Droid package page).
+> **Note on F-Droid Reproducible Builds:** F-Droid compiles ChargeWatt from source on its build servers, verifies bit-for-bit reproducibility against the official GitHub Release APK, and distributes the APK signed with the same developer key above—so you can switch seamlessly between F-Droid, GitHub Releases, and Obtainium without reinstalling.
 
 ---
 
