@@ -14,12 +14,12 @@
 
 <p align="center">
   <a href="https://f-droid.org/packages/com.aipos.chargewatt/"><img src="https://img.shields.io/badge/F--Droid-com.aipos.chargewatt-1976D2?style=flat-square&logo=f-droid&logoColor=white" alt="Get it on F-Droid" /></a>
-  <img src="https://img.shields.io/badge/Android-API%2028--37-2456C6?style=flat-square" alt="Android API 28-37" />
-  <img src="https://img.shields.io/badge/Kotlin-2.2.10-3E5C9A?style=flat-square" alt="Kotlin 2.2.10" />
-  <img src="https://img.shields.io/badge/Jetpack%20Compose-Material%203-1D46A8?style=flat-square" alt="Jetpack Compose Material 3" />
-  <img src="https://img.shields.io/badge/AGP-9.5.3-303541?style=flat-square" alt="AGP 9.5.3" />
-  <img src="https://img.shields.io/badge/Unit%20Tests-60%20Passing-146C2E?style=flat-square" alt="Unit Tests 60 Passing" />
-  <img src="https://img.shields.io/badge/License-GPLv3-7A5900?style=flat-square" alt="License GPL-3.0" />
+  <img src="https://img.shields.io/badge/Android-API%2028--37-34A853?style=flat-square&logo=android&logoColor=white" alt="Android API 28-37" />
+  <img src="https://img.shields.io/badge/Kotlin-2.2.10-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin 2.2.10" />
+  <img src="https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose Material 3" />
+  <img src="https://img.shields.io/badge/AGP-9.5.3-00ACC1?style=flat-square&logo=gradle&logoColor=white" alt="AGP 9.5.3" />
+  <img src="https://img.shields.io/badge/Unit%20Tests-60%20Passing-16A34A?style=flat-square&logo=checkmarx&logoColor=white" alt="Unit Tests 60 Passing" />
+  <img src="https://img.shields.io/badge/License-GPLv3-D97706?style=flat-square&logo=gnu&logoColor=white" alt="License GPL-3.0" />
 </p>
 
 <p align="center">
