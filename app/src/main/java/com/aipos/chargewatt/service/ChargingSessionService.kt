@@ -76,6 +76,7 @@ class ChargingSessionService : LifecycleService() {
                 meterRepository.startRecording()
                 ChargeWattTileService.requestSync(this@ChargingSessionService)
                 ChargeWattGlanceWidget.requestUpdate(this@ChargingSessionService)
+                lastWidgetUpdateMs = System.currentTimeMillis()
                 val manager = getSystemService(NotificationManager::class.java)
                 manager.notify(NOTIFICATION_ID, buildNotification(meterRepository.liveTelemetry.value))
                 meterRepository.liveTelemetry.collect { snapshot ->
@@ -123,7 +124,10 @@ class ChargingSessionService : LifecycleService() {
         lifecycleScope.launch {
             meterRepository.stopRecording()
             ChargeWattTileService.requestSync(this@ChargingSessionService)
-            ChargeWattGlanceWidget.requestUpdate(this@ChargingSessionService)
+            ChargeWattGlanceWidget.requestUpdate(
+                context = this@ChargingSessionService,
+                forceHardwareRead = true,
+            )
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
@@ -212,7 +216,7 @@ class ChargingSessionService : LifecycleService() {
         private const val CHANNEL_ID = "charging_session_recording"
         private const val NOTIFICATION_ID = 4201
         private const val NOTIFICATION_UPDATE_THROTTLE_MS = 1_500L
-        private const val WIDGET_UPDATE_THROTTLE_MS = 15_000L
+        private const val WIDGET_UPDATE_THROTTLE_MS = 3_000L
         private const val INITIAL_TELEMETRY_TIMEOUT_MS = 2_000L
         const val ACTION_START = "com.aipos.chargewatt.action.START_RECORDING"
         const val ACTION_STOP = "com.aipos.chargewatt.action.STOP_RECORDING"

@@ -185,7 +185,7 @@
     <string name="settings_design_capacity">Design Capacity (mAh)</string>
     <string name="settings_design_capacity_desc">Used on the Health tab to compare estimated capacity against factory spec</string>
     <string name="settings_design_capacity_hint">e.g. 5000</string>
-    <string name="settings_design_capacity_error">Enter a capacity between 500 and 20,000 mAh</string>
+    <string name="settings_design_capacity_error">Enter a capacity between 500 and 50,000 mAh</string>
     <string name="settings_battery_chemistry">Battery Chemistry</string>
     <string name="settings_battery_chemistry_desc">Android kernels report Silicon-Carbon (Si-C) batteries as Li-ion</string>
     <string name="settings_chemistry_auto">Auto</string>

@@ -920,7 +920,9 @@ private fun DesignCapacityDialog(
                         onSave(null)
                     } else {
                         val parsed = trimmed.toIntOrNull()
-                        if (parsed != null && parsed in 500..20_000) {
+                        if (parsed != null &&
+                            parsed in PowerCalculator.MIN_DESIGN_CAPACITY_MAH..PowerCalculator.MAX_DESIGN_CAPACITY_MAH
+                        ) {
                             onSave(parsed)
                         } else {
                             showError = true

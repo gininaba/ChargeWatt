@@ -45,6 +45,8 @@ import kotlin.math.abs
 
 interface MeterRepository {
     val liveTelemetry: StateFlow<LiveTelemetrySnapshot>
+    val isRecordingNow: Boolean
+        get() = liveTelemetry.value.isRecording
     val activeSpeedAlert: StateFlow<ChargingSpeedAlert?>
     val recordingEvents: SharedFlow<RecordingEvent>
     fun resetPeak()
@@ -75,6 +77,9 @@ class DefaultMeterRepository @Inject constructor(
 
     private val sessionDao: ChargingSessionDao
         get() = sessionDaoProvider.get()
+
+    override val isRecordingNow: Boolean
+        get() = recordingState.value != null
 
     private companion object {
         const val MAX_HISTORY_SAMPLES = 120

@@ -21,6 +21,10 @@ import kotlin.math.roundToInt
 
 object PowerCalculator {
 
+    const val MIN_DESIGN_CAPACITY_MAH = 500
+    const val MAX_DESIGN_CAPACITY_MAH = 50_000
+    const val MAX_ESTIMATED_CAPACITY_MAH = 62_500
+
     private const val MICROAMP_DETECTION_THRESHOLD = 10_000L
     private const val FULL_MICROAMP_DETECTION_THRESHOLD = 500L
     private const val MILLIS_PER_HOUR = 3_600_000.0
@@ -184,7 +188,7 @@ object PowerCalculator {
         if (chargeCounterUah == null || chargeCounterUah <= 0L || levelPercent < 5) return null
         val remainingMah = chargeCounterUah / 1000.0
         val estimated = (remainingMah / (levelPercent / 100.0)).roundToInt()
-        return estimated.takeIf { it in 500..25_000 }
+        return estimated.takeIf { it in MIN_DESIGN_CAPACITY_MAH..MAX_ESTIMATED_CAPACITY_MAH }
     }
 
     fun estimateTimeToFullMinutes(
@@ -366,7 +370,7 @@ object PowerCalculator {
                 if (deliveredMah <= 0.0) return@mapNotNull null
 
                 val estimatedFullMah = ((deliveredMah / socGain.toDouble()) * 100.0).roundToInt()
-                if (estimatedFullMah !in 500..25_000) return@mapNotNull null
+                if (estimatedFullMah !in MIN_DESIGN_CAPACITY_MAH..MAX_ESTIMATED_CAPACITY_MAH) return@mapNotNull null
 
                 CapacityEstimatePoint(
                     sessionId = session.id,

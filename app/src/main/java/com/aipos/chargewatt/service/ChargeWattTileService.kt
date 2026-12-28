@@ -56,8 +56,7 @@ class ChargeWattTileService : TileService() {
 
     override fun onClick() {
         super.onClick()
-        val isRecording = meterRepository.liveTelemetry.value.isRecording
-        if (isRecording) {
+        if (meterRepository.isRecordingNow) {
             ChargingSessionService.stop(applicationContext)
         } else {
             val started = runCatching {

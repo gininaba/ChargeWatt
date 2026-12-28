@@ -189,7 +189,7 @@ fun CapacityWearTrendChart(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(168.dp)
-                .padding(start = 46.dp, end = 12.dp, top = 8.dp, bottom = 18.dp)
+                .padding(start = 52.dp, end = 12.dp, top = 8.dp, bottom = 18.dp)
                 .semantics { contentDescription = chartDesc }
                 .pointerInput(Unit) {
                     detectTapGestures { offset ->

@@ -381,5 +381,44 @@ class PowerCalculatorTest {
         assertEquals(4950, wear.weightedCapacityMah)
         assertEquals(99.0, wear.healthPercentOfDesign!!, 0.05)
     }
+
+    @Test
+    fun estimateFullCapacityAndWearSummary_supportsMegaBatteryUpTo50000Mah() {
+        // Unihertz Tank 3 Pro: 23,800 mAh pack at 80% SoC -> 19,040,000 µAh
+        val tank3ProEst = PowerCalculator.estimateFullCapacityMah(
+            chargeCounterUah = 19_040_000L,
+            levelPercent = 80,
+        )
+        assertEquals(23_800, tank3ProEst)
+
+        // 50,000 mAh pack with +10% charging overhead (55,000 mAh) stays within 62,500 mAh ceiling
+        val megaSession = ChargingSessionSummary(
+            id = 10L,
+            startTimeEpochMs = 1_000L,
+            endTimeEpochMs = 2_000L,
+            startLevelPct = 20,
+            endLevelPct = 60, // +40%, 22,000 mAh -> 55,000 mAh estimated
+            peakWatts = 66.0,
+            avgWatts = 55.0,
+            maxTempCelsius = 37.0,
+            accumulatedWh = 90.0,
+            plugSource = PlugSource.AC,
+            isActive = false,
+            sessionType = SessionType.CHARGING,
+            accumulatedMah = 22_000.0,
+        )
+        val wear = PowerCalculator.computeCapacityWearSummary(
+            sessions = listOf(megaSession),
+            samplesBySessionId = emptyMap(),
+            designCapacityMah = 50_000,
+        )
+        assertEquals(1, wear.qualifyingSessionCount)
+        assertEquals(55_000, wear.weightedCapacityMah)
+        assertEquals(110.0, wear.healthPercentOfDesign!!, 0.05)
+
+        // Out-of-range sanity bounds still rejected
+        assertNull(PowerCalculator.estimateFullCapacityMah(chargeCounterUah = 200_000L, levelPercent = 50))
+        assertNull(PowerCalculator.estimateFullCapacityMah(chargeCounterUah = 40_000_000L, levelPercent = 50))
+    }
 }
 

@@ -18,7 +18,7 @@
   <img src="https://img.shields.io/badge/Kotlin-2.2.10-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin 2.2.10" />
   <img src="https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose Material 3" />
   <img src="https://img.shields.io/badge/AGP-9.5.3-00ACC1?style=flat-square&logo=gradle&logoColor=white" alt="AGP 9.5.3" />
-  <img src="https://img.shields.io/badge/Unit%20Tests-60%20Passing-16A34A?style=flat-square&logo=checkmarx&logoColor=white" alt="Unit Tests 60 Passing" />
+  <img src="https://img.shields.io/badge/Unit%20Tests-61%20Passing-16A34A?style=flat-square&logo=checkmarx&logoColor=white" alt="Unit Tests 61 Passing" />
   <img src="https://img.shields.io/badge/License-GPLv3-D97706?style=flat-square&logo=gnu&logoColor=white" alt="License GPL-3.0" />
 </p>
 
@@ -84,7 +84,7 @@ You can lock your screen while recording a charging session, export time-series 
 git clone https://github.com/gininaba/ChargeWatt.git
 cd ChargeWatt
 
-# Run all 60 JVM unit tests, Android Lint, and build the debug APK
+# Run all 61 JVM unit tests, Android Lint, and build the debug APK
 ./gradlew testDebugUnitTest lintDebug assembleDebug
 ```
 

@@ -19,8 +19,8 @@ android {
         applicationId = "com.aipos.chargewatt"
         minSdk = 28
         targetSdk = 37
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.2.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -62,6 +62,10 @@ android {
         release {
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
+            }
+            // Disables META-INF/version-control-info.textproto for F-Droid reproducible builds
+            vcsInfo {
+                include = false
             }
             optimization {
                 enable = true

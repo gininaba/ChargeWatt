@@ -1,0 +1,5 @@
+v1.2.1:
+- Support mega-battery devices up to 50,000 mAh (e.g. 23,800 mAh Tank 3 Pro) in Design Capacity & Health wear (#5)
+- Remove unused transitive ACCESS_NETWORK_STATE manifest permission (#4)
+- Fix Home-Screen Widget in Release builds (AGP 9 R8 keep rules, reactive Refresh/Record/Stop buttons & 3s live recording updates)
+- Harden F-Droid reproducible builds (vcsInfo disabled & clean tagged-commit packaging, #3)

@@ -1,0 +1,18 @@
+# AGP 9 R8 Full Mode keep rules for androidx.work:work-runtime:2.7.1 (pulled by Jetpack Glance).
+# WorkManager 2.7.1's bundled consumer rule omits `{ public <init>(); }` on InputMerger,
+# causing R8 Full Mode to strip OverwritingInputMerger's zero-arg constructor.
+-keep class * extends androidx.work.InputMerger {
+    public <init>();
+}
+-keep class * extends androidx.work.ListenableWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
+
+# Jetpack Glance AppWidget R8 Full Mode keep rules.
+-keep public class * implements androidx.glance.appwidget.action.ActionCallback {
+    public <init>();
+}
+-keepclassmembers class * extends androidx.glance.appwidget.protobuf.GeneratedMessageLite {
+    <fields>;
+    <methods>;
+}

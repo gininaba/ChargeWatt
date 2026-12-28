@@ -48,7 +48,7 @@ Unit tests run on the JVM with `kotlinx-coroutines-test` (`StandardTestDispatche
 
 | Test File | Tests | Scope |
 |---|---|---|
-| `PowerCalculatorTest.kt` | 18 | `µA`/`mA` auto-detection & sticky trickle latching, raw-sign polarity & weak-port net-drain math, single vs. dual-cell `2×` wattage, trapezoidal `Wh`/`mAh` integration, thermal/phase classification, auto-scale stepping, capacity & time-to-full estimation, session analytics, charger leaderboard (charging-only), Deep-Sleep & DrainMarker reboot fallback, and span-weighted multi-session capacity wear (`>= 20%`) |
+| `PowerCalculatorTest.kt` | 19 | `µA`/`mA` auto-detection & sticky trickle latching, raw-sign polarity & weak-port net-drain math, single vs. dual-cell `2×` wattage, trapezoidal `Wh`/`mAh` integration, thermal/phase classification, auto-scale stepping, capacity & time-to-full estimation (including mega-batteries up to `50,000 mAh` / `62,500 mAh` headroom), session analytics, charger leaderboard (charging-only), Deep-Sleep & DrainMarker reboot fallback, and span-weighted multi-session capacity wear (`>= 20%`) |
 | `ChargingAlertEvaluatorTest.kt` | 10 | 15s plug-in warm-up, 10s slow-charge sustain, 85% CV-taper suppression, 3s target-speed milestone, 50% mid-charge power-drop rule, unplug session reset, Charge Limit reminder (`80%`/`85%`), configurable High-Temp alert (`38`/`40 °C`), and decoupled Safety vs. Speed alert evaluation |
 | `DefaultMeterRepositoryTest.kt` | 12 | Non-reading trigger deduplication, sticky `µA` latch, weak-port net-drain `Wh` exclusion, 3s sample persistence & `AutoStoppedOnUnplug`, `< 15s` short-unplug auto-discard, `stopRecordingIfSession`, cold-start AC inverted-polarity fallback, decoupled High-Temp banner persistence, Discharge session recording + `AutoStoppedOnPlugIn` + `deepSleepRatio`, and unplug `DrainMarker` auto-capture |
 | `LocalSessionRepositoryTest.kt` | 5 | UTF-8 CSV header & elapsed time formatting with `charger_tag` & `notes`, RFC-4180 escaping, all-sessions benchmark summary CSV, JSON backup `schemaVersion: 2` round-trip (discharge type, `accumulatedMah`, `deepSleepRatio`), and forward/backward-compatible v1 JSON import |
@@ -59,7 +59,7 @@ Unit tests run on the JVM with `kotlinx-coroutines-test` (`StandardTestDispatche
 | `SessionComparisonViewModelTest.kt` | 1 | Side-by-side dual-session loading from `SavedStateHandle` and Power/Temperature metric toggle |
 | `ChargeWattDatabaseTest.kt` *(androidTest)* | 3 | Room `MIGRATION_1_2` on v1 SQLite database, `updateSessionTelemetry` preserving `chargerTag`/`notes`, cascade sample deletion & `observeRecentChargerTags` |
 
-Total: **60 JVM unit tests** + **3 instrumented Room tests**.
+Total: **61 JVM unit tests** + **3 instrumented Room tests**.
 
 ---
 

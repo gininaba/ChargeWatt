@@ -7,8 +7,11 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.Build
+import android.util.Log
 import android.widget.RemoteViews
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
@@ -63,6 +66,7 @@ import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -96,11 +100,14 @@ class ChargeWattGlanceWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val snapshot = withContext(Dispatchers.IO) {
+        val initialSnapshot = withContext(Dispatchers.IO) {
             readWidgetSnapshot(context)
         }
+        latestSnapshot.value = initialSnapshot
 
         provideContent {
+            val current by latestSnapshot.collectAsState()
+            val snapshot = current ?: initialSnapshot
             if (snapshot.useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 GlanceTheme {
                     ChargeWattWidgetContent(snapshot = snapshot)
@@ -119,6 +126,7 @@ class ChargeWattGlanceWidget : GlanceAppWidget() {
         appWidgetId: Int,
         throwable: Throwable,
     ) {
+        Log.e("ChargeWattWidget", "Glance composition error for widget $appWidgetId", throwable)
         val fallbackViews = RemoteViews(context.packageName, R.layout.widget_error_fallback)
         val openAppIntent = PendingIntent.getActivity(
             context,
@@ -132,93 +140,114 @@ class ChargeWattGlanceWidget : GlanceAppWidget() {
         AppWidgetManager.getInstance(context).updateAppWidget(appWidgetId, fallbackViews)
     }
 
-    private suspend fun readWidgetSnapshot(context: Context): WidgetTelemetrySnapshot {
-        val entryPoint = EntryPointAccessors.fromApplication(
-            context.applicationContext,
-            ChargeWattWidgetEntryPoint::class.java,
-        )
-        val prefs = runCatching { entryPoint.preferencesRepository().preferences.first() }
-            .getOrDefault(UserPreferences())
-        val live = entryPoint.meterRepository().liveTelemetry.value
-        val nowMs = System.currentTimeMillis()
-        val isLiveFresh = live.isRecording ||
-            (live.timestampEpochMs > 0L && (nowMs - live.timestampEpochMs) in 0L..LIVE_SNAPSHOT_MAX_AGE_MS)
+    companion object {
+        private const val LIVE_SNAPSHOT_MAX_AGE_MS = 10_000L
+        private val latestSnapshot = MutableStateFlow<WidgetTelemetrySnapshot?>(null)
 
-        if (isLiveFresh) {
+        private suspend fun readWidgetSnapshot(
+            context: Context,
+            forceHardwareRead: Boolean = false,
+            overrideIsRecording: Boolean? = null,
+        ): WidgetTelemetrySnapshot {
+            val entryPoint = EntryPointAccessors.fromApplication(
+                context.applicationContext,
+                ChargeWattWidgetEntryPoint::class.java,
+            )
+            val prefs = runCatching { entryPoint.preferencesRepository().preferences.first() }
+                .getOrDefault(UserPreferences())
+            val meterRepository = entryPoint.meterRepository()
+            val isRecordingNow = overrideIsRecording ?: meterRepository.isRecordingNow
+            val live = meterRepository.liveTelemetry.value
+            val nowMs = System.currentTimeMillis()
+            val hasFreshLiveSample = live.timestampEpochMs > 0L &&
+                (nowMs - live.timestampEpochMs) in 0L..LIVE_SNAPSHOT_MAX_AGE_MS
+            val useLive = !forceHardwareRead && hasFreshLiveSample
+
+            if (useLive) {
+                return WidgetTelemetrySnapshot(
+                    watts = live.smoothedWatts,
+                    levelPercent = live.levelPercent,
+                    tempCelsius = live.tempCelsius,
+                    isCharging = live.isCharging,
+                    isFull = live.isFull,
+                    isPluggedIn = live.plugSource != PlugSource.UNPLUGGED,
+                    isRecording = isRecordingNow,
+                    temperatureUnit = prefs.temperatureUnit,
+                    useDynamicColor = prefs.useDynamicColor,
+                )
+            }
+
+            val batteryIntent = context.registerReceiver(
+                null,
+                IntentFilter(Intent.ACTION_BATTERY_CHANGED),
+            )
+            val batteryManager = context.getSystemService(BatteryManager::class.java)
+            val level = batteryIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val scale = (batteryIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100).coerceAtLeast(1)
+            val percent = if (level >= 0) ((level * 100) / scale).coerceIn(0, 100) else 0
+            val status = batteryIntent?.getIntExtra(
+                BatteryManager.EXTRA_STATUS,
+                BatteryManager.BATTERY_STATUS_UNKNOWN,
+            ) ?: BatteryManager.BATTERY_STATUS_UNKNOWN
+            val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING
+            val isFull = status == BatteryManager.BATTERY_STATUS_FULL
+            val plugged = batteryIntent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+            val isPluggedIn = plugged != 0
+            val voltageMv = batteryIntent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0
+            val voltageVolts = if (voltageMv > 100) voltageMv / 1000.0 else voltageMv.toDouble()
+            val tempCelsius = (batteryIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10.0
+            val rawCurrent = runCatching {
+                batteryManager?.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: 0L
+            }.getOrDefault(0L)
+
+            val currentMa = PowerCalculator.normalizeCurrentMa(
+                rawCurrent = rawCurrent,
+                isCharging = isCharging,
+                isFull = isFull,
+                unitMode = prefs.currentUnitMode,
+                invertPolarity = prefs.invertPolarity,
+                autoMicroampLatch = PowerCalculator.isMicroampReading(rawCurrent, isFull),
+                autoInvertedPolarityLatch = if (prefs.invertPolarity) false else (prefs.detectedInvertedPolarity ?: false),
+            )
+            val watts = PowerCalculator.computeWatts(
+                voltageVolts = voltageVolts,
+                currentMa = currentMa,
+                cellMultiplier = prefs.cellMultiplier,
+            )
+
             return WidgetTelemetrySnapshot(
-                watts = live.smoothedWatts,
-                levelPercent = live.levelPercent,
-                tempCelsius = live.tempCelsius,
-                isCharging = live.isCharging,
-                isFull = live.isFull,
-                isPluggedIn = live.plugSource != PlugSource.UNPLUGGED,
-                isRecording = live.isRecording,
+                watts = watts,
+                levelPercent = percent,
+                tempCelsius = tempCelsius,
+                isCharging = isCharging,
+                isFull = isFull,
+                isPluggedIn = isPluggedIn,
+                isRecording = isRecordingNow,
                 temperatureUnit = prefs.temperatureUnit,
                 useDynamicColor = prefs.useDynamicColor,
             )
         }
 
-        val batteryIntent = context.registerReceiver(
-            null,
-            IntentFilter(Intent.ACTION_BATTERY_CHANGED),
-        )
-        val batteryManager = context.getSystemService(BatteryManager::class.java)
-        val level = batteryIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-        val scale = (batteryIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100).coerceAtLeast(1)
-        val percent = if (level >= 0) ((level * 100) / scale).coerceIn(0, 100) else 0
-        val status = batteryIntent?.getIntExtra(
-            BatteryManager.EXTRA_STATUS,
-            BatteryManager.BATTERY_STATUS_UNKNOWN,
-        ) ?: BatteryManager.BATTERY_STATUS_UNKNOWN
-        val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING
-        val isFull = status == BatteryManager.BATTERY_STATUS_FULL
-        val plugged = batteryIntent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
-        val isPluggedIn = plugged != 0
-        val voltageMv = batteryIntent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0
-        val voltageVolts = if (voltageMv > 100) voltageMv / 1000.0 else voltageMv.toDouble()
-        val tempCelsius = (batteryIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10.0
-        val rawCurrent = runCatching {
-            batteryManager?.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: 0L
-        }.getOrDefault(0L)
-
-        val currentMa = PowerCalculator.normalizeCurrentMa(
-            rawCurrent = rawCurrent,
-            isCharging = isCharging,
-            isFull = isFull,
-            unitMode = prefs.currentUnitMode,
-            invertPolarity = prefs.invertPolarity,
-            autoMicroampLatch = PowerCalculator.isMicroampReading(rawCurrent, isFull),
-            autoInvertedPolarityLatch = if (prefs.invertPolarity) false else (prefs.detectedInvertedPolarity ?: false),
-        )
-        val watts = PowerCalculator.computeWatts(
-            voltageVolts = voltageVolts,
-            currentMa = currentMa,
-            cellMultiplier = prefs.cellMultiplier,
-        )
-
-        return WidgetTelemetrySnapshot(
-            watts = watts,
-            levelPercent = percent,
-            tempCelsius = tempCelsius,
-            isCharging = isCharging,
-            isFull = isFull,
-            isPluggedIn = isPluggedIn,
-            isRecording = false,
-            temperatureUnit = prefs.temperatureUnit,
-            useDynamicColor = prefs.useDynamicColor,
-        )
-    }
-
-    companion object {
-        private const val LIVE_SNAPSHOT_MAX_AGE_MS = 10_000L
-
-        suspend fun requestUpdate(context: Context) {
+        suspend fun requestUpdate(
+            context: Context,
+            forceHardwareRead: Boolean = false,
+            overrideIsRecording: Boolean? = null,
+        ) {
             try {
-                ChargeWattGlanceWidget().updateAll(context.applicationContext)
+                val appContext = context.applicationContext
+                val fresh = withContext(Dispatchers.IO) {
+                    readWidgetSnapshot(
+                        context = appContext,
+                        forceHardwareRead = forceHardwareRead,
+                        overrideIsRecording = overrideIsRecording,
+                    )
+                }
+                latestSnapshot.value = fresh
+                ChargeWattGlanceWidget().updateAll(appContext)
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (_: Throwable) {
-                // Ignore transient Glance update failures when no widget is pinned
+            } catch (t: Throwable) {
+                Log.w("ChargeWattWidget", "Glance requestUpdate failed", t)
             }
         }
     }
@@ -428,10 +457,14 @@ class ToggleRecordingWidgetAction : ActionCallback {
             ChargeWattWidgetEntryPoint::class.java,
         )
         val meterRepository = entryPoint.meterRepository()
-        if (meterRepository.liveTelemetry.value.isRecording) {
+        if (meterRepository.isRecordingNow) {
             ChargingSessionService.stop(context)
             meterRepository.stopRecording()
-            ChargeWattGlanceWidget.requestUpdate(context)
+            ChargeWattGlanceWidget.requestUpdate(
+                context = context,
+                forceHardwareRead = true,
+                overrideIsRecording = false,
+            )
         } else {
             val started = runCatching {
                 ChargingSessionService.start(context)
@@ -443,7 +476,10 @@ class ToggleRecordingWidgetAction : ActionCallback {
                 }
                 runCatching { context.startActivity(launchIntent) }
             }
-            ChargeWattGlanceWidget.requestUpdate(context)
+            ChargeWattGlanceWidget.requestUpdate(
+                context = context,
+                overrideIsRecording = if (started) true else null,
+            )
         }
     }
 }
@@ -454,7 +490,7 @@ class RefreshWidgetAction : ActionCallback {
         glanceId: GlanceId,
         parameters: ActionParameters,
     ) {
-        ChargeWattGlanceWidget.requestUpdate(context)
+        ChargeWattGlanceWidget.requestUpdate(context, forceHardwareRead = true)
     }
 }
 
